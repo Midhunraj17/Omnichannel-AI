@@ -1,24 +1,21 @@
 import { pool } from '../config/database.js';
 import { env } from '../config/env.js';
+import {
+    filterCandidatesByMetadata,
+    resolveKnowledgeBaseMetadataFilters
+} from './knowledge-metadata-filter.service.js';
 
-
-const UUID_REGEX =
-    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-const EMBEDDING_MODEL =
-    process.env.COHERE_EMBED_MODEL || 'embed-v5.0-pro';
-
-const EMBEDDING_DIMENSION =
-    Number(process.env.COHERE_EMBED_DIMENSION || 1024);
-
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const EMBEDDING_MODEL = process.env.COHERE_EMBED_MODEL || 'embed-v5.0-pro';
+const EMBEDDING_DIMENSION = Number(process.env.COHERE_EMBED_DIMENSION || 1024);
 const DEFAULT_TOP_K = 8;
 const DEFAULT_SCORE_THRESHOLD = 0.15;
 const MAX_HYBRID_CANDIDATES = 20;
+const MAX_FILTERED_CANDIDATES_PER_VARIANT = 96;
 const DEFAULT_MIN_RERANK_SCORE = 0.0;
 const DEFAULT_MAX_CONTEXT_CHARACTERS = 8000;
 const RRF_K = 60;
 const MAX_QUERY_VARIANTS = 3;
-
 
 const createError = (message, statusCode = 400) => {
     const error = new Error(message);
@@ -26,62 +23,43 @@ const createError = (message, statusCode = 400) => {
     return error;
 };
 
-
 const validateUUID = (value, label) => {
     if (typeof value !== 'string' || !UUID_REGEX.test(value)) {
         throw createError(`Invalid ${label}.`);
     }
 };
 
-
 const callAIService = async (endpoint, payload, fetchImpl) => {
     let response;
-
     try {
-        response = await fetchImpl(
-            `${env.aiServiceUrl}${endpoint}`,
-            {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    Authorization: `Bearer ${env.aiServiceApiKey}`
-                },
-                body: JSON.stringify(payload),
-                signal: AbortSignal.timeout(45000)
-            }
-        );
+        response = await fetchImpl(`${env.aiServiceUrl}${endpoint}`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                Authorization: `Bearer ${env.aiServiceApiKey}`
+            },
+            body: JSON.stringify(payload),
+            signal: AbortSignal.timeout(45000)
+        });
     } catch {
-        throw createError(
-            'AI service is temporarily unavailable.',
-            502
-        );
+        throw createError('AI service is temporarily unavailable.', 502);
     }
 
     if (!response.ok) {
-        throw createError(
-            `AI service request failed (${response.status}).`,
-            502
-        );
+        throw createError(`AI service request failed (${response.status}).`, 502);
     }
 
     try {
         return await response.json();
     } catch {
-        throw createError(
-            'AI service returned an invalid response.',
-            502
-        );
+        throw createError('AI service returned an invalid response.', 502);
     }
 };
-
 
 const isValidEmbedding = embedding =>
     Array.isArray(embedding)
     && embedding.length === EMBEDDING_DIMENSION
-    && embedding.every(
-        value => typeof value === 'number' && Number.isFinite(value)
-    );
-
+    && embedding.every(value => typeof value === 'number' && Number.isFinite(value));
 
 const generateQueryEmbeddings = async (query, fetchImpl) => {
     const result = await callAIService(
@@ -90,28 +68,17 @@ const generateQueryEmbeddings = async (query, fetchImpl) => {
         fetchImpl
     );
 
-    if (
-        !result.success
-        || !isValidEmbedding(result.embedding)
-        || result.model !== EMBEDDING_MODEL
-    ) {
-        throw createError(
-            'Invalid query embedding returned by AI service.',
-            502
-        );
+    if (!result.success || !isValidEmbedding(result.embedding) || result.model !== EMBEDDING_MODEL) {
+        throw createError('Invalid query embedding returned by AI service.', 502);
     }
 
     const normalizedQuery =
-        typeof result.normalized_query === 'string'
-        && result.normalized_query.trim()
+        typeof result.normalized_query === 'string' && result.normalized_query.trim()
             ? result.normalized_query.trim()
             : query.trim();
 
     if (!normalizedQuery || normalizedQuery.length > 5000) {
-        throw createError(
-            'AI service returned an invalid normalized query.',
-            502
-        );
+        throw createError('AI service returned an invalid normalized query.', 502);
     }
 
     let variants = [{
@@ -121,14 +88,8 @@ const generateQueryEmbeddings = async (query, fetchImpl) => {
     }];
 
     if (Array.isArray(result.query_variants)) {
-        if (
-            result.query_variants.length < 1
-            || result.query_variants.length > MAX_QUERY_VARIANTS
-        ) {
-            throw createError(
-                'AI service returned an invalid number of query variants.',
-                502
-            );
+        if (result.query_variants.length < 1 || result.query_variants.length > MAX_QUERY_VARIANTS) {
+            throw createError('AI service returned an invalid number of query variants.', 502);
         }
 
         variants = result.query_variants.map((variant, index) => {
@@ -140,12 +101,8 @@ const generateQueryEmbeddings = async (query, fetchImpl) => {
                 || !isValidEmbedding(variant.embedding)
                 || typeof variant.variant_type !== 'string'
             ) {
-                throw createError(
-                    `AI service returned an invalid query variant at index ${index}.`,
-                    502
-                );
+                throw createError(`AI service returned an invalid query variant at index ${index}.`, 502);
             }
-
             return {
                 query: variant.query.trim(),
                 variant_type: variant.variant_type,
@@ -156,28 +113,19 @@ const generateQueryEmbeddings = async (query, fetchImpl) => {
         if (
             variants[0].variant_type !== 'primary'
             || variants[0].query !== normalizedQuery
-            || variants[0].embedding.some(
-                (value, index) => value !== result.embedding[index]
-            )
+            || variants[0].embedding.some((value, index) => value !== result.embedding[index])
         ) {
-            throw createError(
-                'AI service returned an inconsistent primary query variant.',
-                502
-            );
+            throw createError('AI service returned an inconsistent primary query variant.', 502);
         }
     }
 
     return {
         normalizedQuery,
         preprocessing: result.preprocessing || null,
-        expansion: result.query_expansion || {
-            version: 'legacy',
-            variant_count: 1
-        },
+        expansion: result.query_expansion || { version: 'legacy', variant_count: 1 },
         variants
     };
 };
-
 
 const validateRerankingResponse = (response, topK) => {
     if (
@@ -188,104 +136,54 @@ const validateRerankingResponse = (response, topK) => {
         || typeof response.context !== 'string'
         || response.context.length > DEFAULT_MAX_CONTEXT_CHARACTERS
     ) {
-        throw createError(
-            'Invalid reranking response returned by AI service.',
-            502
-        );
+        throw createError('Invalid reranking response returned by AI service.', 502);
     }
-
     if (response.results.length > topK) {
-        throw createError(
-            'AI service returned too many reranked documents.',
-            502
-        );
+        throw createError('AI service returned too many reranked documents.', 502);
     }
-
     if (
         !Number.isInteger(response.context_document_count)
         || response.context_document_count < 0
         || response.context_document_count > topK
     ) {
-        throw createError(
-            'Invalid context document count.',
-            502
-        );
+        throw createError('Invalid context document count.', 502);
     }
-
     return response;
 };
 
-
 const retrieveVariantCandidates = async ({
-    database,
-    organizationId,
-    knowledgeBaseId,
-    variant,
-    candidateCount,
-    scoreThreshold
+    database, organizationId, knowledgeBaseId, variant, candidateCount, scoreThreshold
 }) => {
     const vectorLiteral = `[${variant.embedding.join(',')}]`;
-
     const result = await database.query(
         `
             SELECT
-                chunk_id,
-                document_id,
-                file_name,
-                chunk_index,
-                content,
-                metadata,
-                similarity,
-                semantic_similarity,
-                lexical_score,
-                semantic_rank,
-                lexical_rank,
-                hybrid_score
+                chunk_id, document_id, file_name, chunk_index, content, metadata,
+                similarity, semantic_similarity, lexical_score,
+                semantic_rank, lexical_rank, hybrid_score
             FROM public.search_knowledge_chunks_hybrid(
-                $1::uuid,
-                $2::uuid,
-                $3::extensions.vector,
-                $4::text,
-                $5::text,
-                $6::integer,
-                $7::double precision,
-                $8::integer
+                $1::uuid, $2::uuid, $3::extensions.vector, $4::text,
+                $5::text, $6::integer, $7::double precision, $8::integer
             )
         `,
         [
-            organizationId,
-            knowledgeBaseId,
-            vectorLiteral,
-            EMBEDDING_MODEL,
-            variant.query,
-            candidateCount,
-            scoreThreshold,
-            candidateCount
+            organizationId, knowledgeBaseId, vectorLiteral, EMBEDDING_MODEL,
+            variant.query, candidateCount, scoreThreshold, candidateCount
         ]
     );
-
     return result.rows;
 };
-
 
 const fuseCandidatesWithRRF = (variantRows, maxCandidates) => {
     const fused = new Map();
 
     for (const rows of variantRows) {
         const seenInVariant = new Set();
-
         rows.forEach((row, index) => {
-            if (
-                !row
-                || typeof row.chunk_id !== 'string'
-                || !row.chunk_id
-                || seenInVariant.has(row.chunk_id)
-            ) {
+            if (!row || typeof row.chunk_id !== 'string' || !row.chunk_id || seenInVariant.has(row.chunk_id)) {
                 return;
             }
-
             seenInVariant.add(row.chunk_id);
-
             const rank = index + 1;
             const current = fused.get(row.chunk_id);
 
@@ -293,57 +191,27 @@ const fuseCandidatesWithRRF = (variantRows, maxCandidates) => {
                 fused.set(row.chunk_id, {
                     ...row,
                     hybrid_score: 1 / (RRF_K + rank),
-                    semantic_similarity:
-                        Number.isFinite(row.semantic_similarity)
-                            ? row.semantic_similarity
-                            : null,
-                    lexical_score:
-                        Number.isFinite(row.lexical_score)
-                            ? row.lexical_score
-                            : null
+                    semantic_similarity: Number.isFinite(row.semantic_similarity) ? row.semantic_similarity : null,
+                    lexical_score: Number.isFinite(row.lexical_score) ? row.lexical_score : null
                 });
                 return;
             }
 
             current.hybrid_score += 1 / (RRF_K + rank);
-
-            if (
-                Number.isFinite(row.semantic_similarity)
-                && (
-                    !Number.isFinite(current.semantic_similarity)
-                    || row.semantic_similarity > current.semantic_similarity
-                )
-            ) {
+            if (Number.isFinite(row.semantic_similarity) &&
+                (!Number.isFinite(current.semantic_similarity) || row.semantic_similarity > current.semantic_similarity)) {
                 current.semantic_similarity = row.semantic_similarity;
             }
-
-            if (
-                Number.isFinite(row.lexical_score)
-                && (
-                    !Number.isFinite(current.lexical_score)
-                    || row.lexical_score > current.lexical_score
-                )
-            ) {
+            if (Number.isFinite(row.lexical_score) &&
+                (!Number.isFinite(current.lexical_score) || row.lexical_score > current.lexical_score)) {
                 current.lexical_score = row.lexical_score;
             }
-
-            if (
-                Number.isInteger(row.semantic_rank)
-                && (
-                    !Number.isInteger(current.semantic_rank)
-                    || row.semantic_rank < current.semantic_rank
-                )
-            ) {
+            if (Number.isInteger(row.semantic_rank) &&
+                (!Number.isInteger(current.semantic_rank) || row.semantic_rank < current.semantic_rank)) {
                 current.semantic_rank = row.semantic_rank;
             }
-
-            if (
-                Number.isInteger(row.lexical_rank)
-                && (
-                    !Number.isInteger(current.lexical_rank)
-                    || row.lexical_rank < current.lexical_rank
-                )
-            ) {
+            if (Number.isInteger(row.lexical_rank) &&
+                (!Number.isInteger(current.lexical_rank) || row.lexical_rank < current.lexical_rank)) {
                 current.lexical_rank = row.lexical_rank;
             }
         });
@@ -354,6 +222,29 @@ const fuseCandidatesWithRRF = (variantRows, maxCandidates) => {
         .slice(0, maxCandidates);
 };
 
+const buildEmptyResult = ({
+    knowledgeBaseId, originalQuery, embeddingResult, queryExpansion,
+    metadataFiltering
+}) => ({
+    success: true,
+    knowledge_base_id: knowledgeBaseId,
+    query: embeddingResult.normalizedQuery,
+    original_query: originalQuery,
+    query_preprocessing: embeddingResult.preprocessing,
+    query_expansion: queryExpansion,
+    metadata_filtering: metadataFiltering,
+    retrieval_method: 'hybrid_rrf',
+    reranking_method: 'cohere_rerank',
+    embedding_model: EMBEDDING_MODEL,
+    candidate_count: 0,
+    result_count: 0,
+    results: [],
+    context: '',
+    context_character_count: 0,
+    context_document_count: 0,
+    sources: [],
+    context_truncated: false
+});
 
 export const createKnowledgeRetrievalService = ({
     database = pool,
@@ -365,87 +256,63 @@ export const createKnowledgeRetrievalService = ({
         query,
         topK = DEFAULT_TOP_K,
         scoreThreshold = DEFAULT_SCORE_THRESHOLD,
-        minRerankScore = DEFAULT_MIN_RERANK_SCORE
+        minRerankScore = DEFAULT_MIN_RERANK_SCORE,
+        metadataFilters = null
     }) => {
         validateUUID(organizationId, 'organization ID');
         validateUUID(knowledgeBaseId, 'knowledge base ID');
 
-        if (
-            typeof query !== 'string'
-            || !query.trim()
-            || query.length > 5000
-        ) {
-            throw createError(
-                'Query must contain 1–5000 characters.'
-            );
+        if (typeof query !== 'string' || !query.trim() || query.length > 5000) {
+            throw createError('Query must contain 1–5000 characters.');
         }
-
         const originalQuery = query.trim();
 
-        if (
-            !Number.isInteger(topK)
-            || topK < 1
-            || topK > 8
-        ) {
-            throw createError(
-                'top_k must be between 1 and 8.'
-            );
+        if (!Number.isInteger(topK) || topK < 1 || topK > 8) {
+            throw createError('top_k must be between 1 and 8.');
         }
-
-        if (
-            typeof scoreThreshold !== 'number'
-            || !Number.isFinite(scoreThreshold)
-            || scoreThreshold < 0
-            || scoreThreshold > 1
-        ) {
-            throw createError(
-                'score_threshold must be between 0 and 1.'
-            );
+        if (typeof scoreThreshold !== 'number' || !Number.isFinite(scoreThreshold) ||
+            scoreThreshold < 0 || scoreThreshold > 1) {
+            throw createError('score_threshold must be between 0 and 1.');
         }
-
-        if (
-            typeof minRerankScore !== 'number'
-            || !Number.isFinite(minRerankScore)
-            || minRerankScore < 0
-            || minRerankScore > 1
-        ) {
-            throw createError(
-                'min_rerank_score must be between 0 and 1.'
-            );
+        if (typeof minRerankScore !== 'number' || !Number.isFinite(minRerankScore) ||
+            minRerankScore < 0 || minRerankScore > 1) {
+            throw createError('min_rerank_score must be between 0 and 1.');
         }
 
         const knowledgeBaseResult = await database.query(
             `
-                SELECT
-                    id,
-                    retrieval_config
+                SELECT id, retrieval_config
                 FROM public.knowledge_bases
-                WHERE id = $1
-                AND organization_id = $2
-                AND status = 'active'
+                WHERE id = $1 AND organization_id = $2 AND status = 'active'
                 LIMIT 1
             `,
             [knowledgeBaseId, organizationId]
         );
 
         if (!knowledgeBaseResult.rowCount) {
-            throw createError(
-                'Knowledge base not found or inactive.',
-                404
-            );
+            throw createError('Knowledge base not found or inactive.', 404);
         }
 
-        const embeddingResult = await generateQueryEmbeddings(
-            originalQuery,
-            fetchImpl
-        );
+        const filters = resolveKnowledgeBaseMetadataFilters({
+            retrievalConfig: knowledgeBaseResult.rows[0].retrieval_config,
+            requestFilters: metadataFilters
+        });
 
-        const candidateCount = Math.min(
-            MAX_HYBRID_CANDIDATES,
-            topK * 4
-        );
+        const metadataFiltering = {
+            enabled: filters.length > 0,
+            filter_count: filters.length,
+            source: filters.length
+                ? (metadataFilters == null ? 'knowledge_base_config' : 'knowledge_base_config_and_request')
+                : 'none',
+            filters
+        };
 
-        const variantRows = await Promise.all(
+        const embeddingResult = await generateQueryEmbeddings(originalQuery, fetchImpl);
+        const candidateCount = filters.length
+            ? Math.min(MAX_FILTERED_CANDIDATES_PER_VARIANT, topK * 12)
+            : Math.min(MAX_HYBRID_CANDIDATES, topK * 4);
+
+        const rawVariantRows = await Promise.all(
             embeddingResult.variants.map(variant =>
                 retrieveVariantCandidates({
                     database,
@@ -458,11 +325,20 @@ export const createKnowledgeRetrievalService = ({
             )
         );
 
-        const fusedCandidates = fuseCandidatesWithRRF(
-            variantRows,
-            MAX_HYBRID_CANDIDATES
-        );
+        let filteredCandidateCount = 0;
+        let rawCandidateCount = 0;
+        const variantRows = rawVariantRows.map(rows => {
+            rawCandidateCount += rows.length;
+            const filtered = filterCandidatesByMetadata(rows, filters);
+            filteredCandidateCount += filtered.rows.length;
+            return filtered.rows;
+        });
 
+        metadataFiltering.raw_candidate_count = rawCandidateCount;
+        metadataFiltering.matched_candidate_count = filteredCandidateCount;
+        metadataFiltering.filtered_candidate_count = rawCandidateCount - filteredCandidateCount;
+
+        const fusedCandidates = fuseCandidatesWithRRF(variantRows, MAX_HYBRID_CANDIDATES);
         const queryExpansion = {
             version: embeddingResult.expansion.version || '1.0.0',
             variant_count: embeddingResult.variants.length,
@@ -473,25 +349,10 @@ export const createKnowledgeRetrievalService = ({
         };
 
         if (!fusedCandidates.length) {
-            return {
-                success: true,
-                knowledge_base_id: knowledgeBaseId,
-                query: embeddingResult.normalizedQuery,
-                original_query: originalQuery,
-                query_preprocessing: embeddingResult.preprocessing,
-                query_expansion: queryExpansion,
-                retrieval_method: 'hybrid_rrf',
-                reranking_method: 'cohere_rerank',
-                embedding_model: EMBEDDING_MODEL,
-                candidate_count: 0,
-                result_count: 0,
-                results: [],
-                context: '',
-                context_character_count: 0,
-                context_document_count: 0,
-                sources: [],
-                context_truncated: false
-            };
+            return buildEmptyResult({
+                knowledgeBaseId, originalQuery, embeddingResult,
+                queryExpansion, metadataFiltering
+            });
         }
 
         const rerankingResult = await callAIService(
@@ -506,10 +367,7 @@ export const createKnowledgeRetrievalService = ({
             fetchImpl
         );
 
-        const validatedResult = validateRerankingResponse(
-            rerankingResult,
-            topK
-        );
+        const validatedResult = validateRerankingResponse(rerankingResult, topK);
 
         return {
             success: true,
@@ -518,6 +376,7 @@ export const createKnowledgeRetrievalService = ({
             original_query: originalQuery,
             query_preprocessing: embeddingResult.preprocessing,
             query_expansion: queryExpansion,
+            metadata_filtering: metadataFiltering,
             retrieval_method: 'hybrid_rrf',
             reranking_method: 'cohere_rerank',
             embedding_model: EMBEDDING_MODEL,
@@ -525,21 +384,15 @@ export const createKnowledgeRetrievalService = ({
             result_count: validatedResult.results.length,
             results: validatedResult.results,
             context: validatedResult.context,
-            context_character_count:
-                validatedResult.context_character_count,
-            context_document_count:
-                validatedResult.context_document_count,
+            context_character_count: validatedResult.context_character_count,
+            context_document_count: validatedResult.context_document_count,
             sources: validatedResult.sources,
-            context_truncated:
-                validatedResult.context_truncated
+            context_truncated: validatedResult.context_truncated
         };
     };
 
     return { searchKnowledgeBase };
 };
 
-
 const productionService = createKnowledgeRetrievalService();
-
-export const searchKnowledgeBase =
-    productionService.searchKnowledgeBase;
+export const searchKnowledgeBase = productionService.searchKnowledgeBase;
