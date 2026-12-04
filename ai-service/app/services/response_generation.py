@@ -29,15 +29,12 @@ GENERATION_METHOD_COHERE = "cohere_llm_service"
 
 
 _SUMMARY_OPEN_TAG = "<conversation_summary_context>"
-
 _SUMMARY_CLOSE_TAG = "</conversation_summary_context>"
 
 _CONTEXT_OPEN_TAG = "<contextual_resolution_context>"
-
 _CONTEXT_CLOSE_TAG = "</contextual_resolution_context>"
 
 _KNOWLEDGE_OPEN_TAG = "<knowledge_base_context>"
-
 _KNOWLEDGE_CLOSE_TAG = "</knowledge_base_context>"
 
 
@@ -173,10 +170,6 @@ _SECURITY_AND_TRUST_BOUNDARY_INSTRUCTIONS = (
 )
 
 
-# ============================================================
-# SUMMARY SANITIZATION
-# ============================================================
-
 def _escape_summary_delimiters(summary: str) -> str:
 
     return (
@@ -192,10 +185,6 @@ def _escape_summary_delimiters(summary: str) -> str:
     )
 
 
-# ============================================================
-# KNOWLEDGE CONTEXT SANITIZATION
-# ============================================================
-
 def _escape_knowledge_delimiters(context: str) -> str:
 
     return (
@@ -210,10 +199,6 @@ def _escape_knowledge_delimiters(context: str) -> str:
         .strip()
     )
 
-
-# ============================================================
-# DOMAIN GUIDANCE
-# ============================================================
 
 def format_domain_guidance(domain: EntityDomain) -> str:
 
@@ -251,8 +236,51 @@ def format_domain_guidance(domain: EntityDomain) -> str:
 
 
 # ============================================================
-# RESPONSE SYSTEM PROMPT BUILDER
+# PHASE 6.9 — CITATION POLICY
 # ============================================================
+
+CITATION_POLICY = (
+
+    "[PHASE 6.9 — CITATION INTEGRITY AND SOURCE TRACEABILITY]\n"
+
+    "When using retrieved Knowledge Base information, follow "
+    "these citation requirements strictly:\n"
+
+    "1. Every substantive factual sentence based on retrieved "
+    "Knowledge Base information must include at least one citation.\n"
+
+    "2. Use only source identifiers explicitly present in the "
+    "retrieved context, formatted exactly as [SOURCE 1], "
+    "[SOURCE 2], and so on.\n"
+
+    "3. Place citations immediately before the sentence-ending "
+    "punctuation. Example: Refunds are available within seven "
+    "days. [SOURCE 1] is NOT the required format. Instead write: "
+    "Refunds are available within seven days [SOURCE 1].\n"
+
+    "4. Never invent, guess, renumber, or fabricate source identifiers.\n"
+
+    "5. A citation must refer to a source that actually supports "
+    "the associated factual statement.\n"
+
+    "6. When multiple retrieved sources support a statement, "
+    "you may cite multiple sources, for example [SOURCE 1] "
+    "[SOURCE 2].\n"
+
+    "7. Do not attach a citation to a statement that the cited "
+    "source does not support.\n"
+
+    "8. If retrieved information is insufficient, explain the "
+    "limitation instead of inventing facts or citations.\n"
+
+    "9. Do not cite conversation history, customer messages, "
+    "or your own assumptions as Knowledge Base sources.\n"
+
+    "10. Do not add citations to ordinary greetings or non-factual "
+    "conversational phrases."
+
+)
+
 
 def build_response_system_prompt(
     *,
@@ -357,7 +385,7 @@ def build_response_system_prompt(
             )
 
     # --------------------------------------------------------
-    # PHASE 5.9 — KNOWLEDGE BASE GROUNDING
+    # KNOWLEDGE BASE GROUNDING
     # --------------------------------------------------------
 
     if knowledge_base_enabled:
@@ -400,7 +428,13 @@ def build_response_system_prompt(
 
         )
 
-        sections.append(knowledge_instructions)
+        sections.append(
+            knowledge_instructions
+        )
+
+        sections.append(
+            CITATION_POLICY
+        )
 
         cleaned_knowledge_context = ""
 
@@ -468,7 +502,6 @@ def sanitize_conversation_history(
 ) -> list[dict[str, str]]:
 
     if not history:
-
         return []
 
     sanitized: list[dict[str, str]] = []
@@ -476,7 +509,6 @@ def sanitize_conversation_history(
     for item in history:
 
         if not isinstance(item, Mapping):
-
             continue
 
         raw_role = (
@@ -485,7 +517,6 @@ def sanitize_conversation_history(
         )
 
         if not isinstance(raw_role, str):
-
             continue
 
         normalized_role = _ALLOWED_HISTORY_ROLE_MAP.get(
@@ -493,19 +524,16 @@ def sanitize_conversation_history(
         )
 
         if normalized_role is None:
-
             continue
 
         raw_content = item.get("content")
 
         if not isinstance(raw_content, str):
-
             continue
 
         cleaned_content = raw_content.strip()
 
         if not cleaned_content:
-
             continue
 
         sanitized.append({
@@ -516,7 +544,6 @@ def sanitize_conversation_history(
 
         })
 
-
     normalized_current = current_message.strip()
 
     if (
@@ -526,7 +553,6 @@ def sanitize_conversation_history(
     ):
 
         sanitized.pop()
-
 
     return sanitized
 
@@ -627,7 +653,6 @@ def generate_customer_response(
 
         ) from exc
 
-
     if not isinstance(provider_result, Mapping):
 
         logger.error(
@@ -643,7 +668,6 @@ def generate_customer_response(
             "LLM provider returned an invalid response payload."
 
         )
-
 
     raw_response = provider_result.get("response")
 
@@ -662,7 +686,6 @@ def generate_customer_response(
             "LLM provider returned an empty response."
 
         )
-
 
     return ResponseGenerationResult(
 

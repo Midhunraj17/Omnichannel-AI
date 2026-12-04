@@ -1,4 +1,4 @@
-"""Controlled orchestration with grounded answer verification."""
+"""Controlled orchestration with grounding and citation verification."""
 
 import logging
 
@@ -62,6 +62,10 @@ from app.services.grounded_answer_verifier import (
     verify_grounded_answer,
 )
 
+from app.services.citation_integrity import (
+    validate_answer_citations,
+)
+
 
 logger = logging.getLogger(__name__)
 
@@ -91,7 +95,7 @@ def orchestrate(
     request: OrchestrationRequest,
 ) -> OrchestrationResponse:
 
-    """Execute the hybrid AI and grounded response pipeline."""
+    """Execute the hybrid AI, grounding and citation pipeline."""
 
     # -----------------------------------------------------
     # 1. CONVERSATION CONTEXT
@@ -451,7 +455,7 @@ def orchestrate(
     # 14. PHASE 6.8 — GROUNDED ANSWER VERIFICATION
     # -----------------------------------------------------
 
-    verification = verify_grounded_answer(
+    grounding_verification = verify_grounded_answer(
 
         response=generated.response,
 
@@ -463,26 +467,59 @@ def orchestrate(
 
     )
 
+    # -----------------------------------------------------
+    # 15. PHASE 6.9 — CITATION INTEGRITY
+    # -----------------------------------------------------
+
+    citation_verification = validate_answer_citations(
+
+        response=generated.response,
+
+        knowledge_context=request.knowledge_context,
+
+        knowledge_base_enabled=(
+            request.knowledge_base_enabled
+        ),
+
+    )
+
+    # -----------------------------------------------------
+    # 16. FINAL RESPONSE DECISION
+    # -----------------------------------------------------
+
     final_response = generated.response
 
     final_status = "response_generated"
 
-    if verification["abstained"]:
+    grounding_failed = not (
+        grounding_verification["verified"]
+    )
+
+    citation_failed = not (
+        citation_verification["verified"]
+    )
+
+    if grounding_failed or citation_failed:
 
         final_response = ABSTENTION_MESSAGE
 
         final_status = "response_abstained"
 
         logger.warning(
+
             (
-                "Grounded answer verification rejected "
-                "generated response. Unsupported claims: %s"
+                "Generated response rejected by verification. "
+                "Grounding failed: %s. Citation failed: %s."
             ),
-            verification["unsupported_claim_count"],
+
+            grounding_failed,
+
+            citation_failed,
+
         )
 
     # -----------------------------------------------------
-    # 15. FINAL RESPONSE
+    # 17. FINAL RESPONSE
     # -----------------------------------------------------
 
     return OrchestrationResponse(
@@ -497,7 +534,11 @@ def orchestrate(
 
         usage=generated.usage,
 
-        grounding_verification=verification,
+        grounding_verification=grounding_verification,
+
+        citation_integrity=citation_verification,
+
+        citations=citation_verification["citations"],
 
         **common,
 

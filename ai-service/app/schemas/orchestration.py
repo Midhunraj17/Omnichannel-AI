@@ -193,8 +193,18 @@ class OrchestrationResponse(BaseModel):
 
     usage: dict | None = None
 
+    # Phase 6.8
     grounding_verification: dict = Field(
         default_factory=dict,
+    )
+
+    # Phase 6.9
+    citation_integrity: dict = Field(
+        default_factory=dict,
+    )
+
+    citations: list[dict] = Field(
+        default_factory=list,
     )
 
     context_history_messages_included: int
