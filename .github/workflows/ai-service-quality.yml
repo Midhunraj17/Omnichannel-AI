@@ -18,6 +18,11 @@ jobs:
 
     runs-on: ubuntu-latest
 
+    env:
+      # Test-only credential.
+      # External provider calls are mocked in unit tests.
+      COHERE_API_KEY: ci-test-placeholder
+
     defaults:
       run:
         working-directory: ai-service
@@ -44,10 +49,12 @@ jobs:
           python -m compileall -q app scripts tests
 
       - name: Run complete AI service test suite
+        id: tests
         run: |
           python -m pytest -q
 
       - name: Run deterministic RAG evaluation
+        if: always()
         run: |
           python scripts/evaluate_rag.py
 
@@ -57,5 +64,5 @@ jobs:
         with:
           name: rag-evaluation-report
           path: ai-service/evaluation/reports/rag-evaluation-report.json
-          if-no-files-found: warn
+          if-no-files-found: error
           retention-days: 30

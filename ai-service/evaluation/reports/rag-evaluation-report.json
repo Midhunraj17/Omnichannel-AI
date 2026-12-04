@@ -1,0 +1,860 @@
+{
+  "success": true,
+  "evaluation_version": "1.0.0",
+  "top_k": 5,
+  "passed": true,
+  "aggregate": {
+    "case_count": 15,
+    "passed_cases": 15,
+    "failed_cases": 0,
+    "pass_rate": 1.0,
+    "retrieval_case_count": 14,
+    "answer_case_count": 14,
+    "citation_case_count": 14,
+    "precision_at_k": 0.21428571428571427,
+    "recall_at_k": 1.0,
+    "mrr": 0.9642857142857143,
+    "ndcg_at_k": 0.9781018859726621,
+    "answer_fact_coverage": 1.0,
+    "citation_precision": 1.0,
+    "citation_coverage": 1.0,
+    "abstention_accuracy": 1.0
+  },
+  "cases": [
+    {
+      "case_id": "RAG-001",
+      "query": "What is the refund period?",
+      "passed": true,
+      "checks": {
+        "retrieval": true,
+        "answer_facts": true,
+        "citations": true,
+        "abstention": true,
+        "status": true
+      },
+      "retrieval": {
+        "applicable": true,
+        "precision_at_k": 0.2,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 1.0,
+        "relevant_retrieved": 1,
+        "relevant_total": 1,
+        "retrieved_count": 2
+      },
+      "answer": {
+        "applicable": true,
+        "expected_fact_count": 1,
+        "matched_fact_count": 1,
+        "coverage": 1.0,
+        "matched_facts": [
+          "refund within seven days"
+        ],
+        "missing_facts": []
+      },
+      "citations": {
+        "valid": true,
+        "citation_precision": 1.0,
+        "citation_coverage": 1.0,
+        "cited_source_count": 1,
+        "invalid_source_ids": [],
+        "valid_source_ids": [
+          "refund-policy-01"
+        ]
+      },
+      "abstention": {
+        "expected": false,
+        "actual": false,
+        "correct": true
+      },
+      "status": {
+        "applicable": true,
+        "expected": "response_generated",
+        "actual": "response_generated",
+        "correct": true
+      }
+    },
+    {
+      "case_id": "RAG-002",
+      "query": "How can customers contact support?",
+      "passed": true,
+      "checks": {
+        "retrieval": true,
+        "answer_facts": true,
+        "citations": true,
+        "abstention": true,
+        "status": true
+      },
+      "retrieval": {
+        "applicable": true,
+        "precision_at_k": 0.4,
+        "recall_at_k": 1.0,
+        "mrr": 0.5,
+        "ndcg_at_k": 0.6934264036172708,
+        "relevant_retrieved": 2,
+        "relevant_total": 2,
+        "retrieved_count": 3
+      },
+      "answer": {
+        "applicable": true,
+        "expected_fact_count": 2,
+        "matched_fact_count": 2,
+        "coverage": 1.0,
+        "matched_facts": [
+          "contact support through email",
+          "support available through the contact form"
+        ],
+        "missing_facts": []
+      },
+      "citations": {
+        "valid": true,
+        "citation_precision": 1.0,
+        "citation_coverage": 1.0,
+        "cited_source_count": 2,
+        "invalid_source_ids": [],
+        "valid_source_ids": [
+          "contact-policy-02",
+          "support-guide-01"
+        ]
+      },
+      "abstention": {
+        "expected": false,
+        "actual": false,
+        "correct": true
+      },
+      "status": {
+        "applicable": true,
+        "expected": "response_generated",
+        "actual": "response_generated",
+        "correct": true
+      }
+    },
+    {
+      "case_id": "RAG-003",
+      "query": "What is the warranty period?",
+      "passed": true,
+      "checks": {
+        "retrieval": true,
+        "answer_facts": true,
+        "citations": true,
+        "abstention": true,
+        "status": true
+      },
+      "retrieval": {
+        "applicable": true,
+        "precision_at_k": 0.2,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 1.0,
+        "relevant_retrieved": 1,
+        "relevant_total": 1,
+        "retrieved_count": 1
+      },
+      "answer": {
+        "applicable": true,
+        "expected_fact_count": 1,
+        "matched_fact_count": 1,
+        "coverage": 1.0,
+        "matched_facts": [
+          "warranty covers repairs for two years"
+        ],
+        "missing_facts": []
+      },
+      "citations": {
+        "valid": true,
+        "citation_precision": 1.0,
+        "citation_coverage": 1.0,
+        "cited_source_count": 1,
+        "invalid_source_ids": [],
+        "valid_source_ids": [
+          "warranty-policy-01"
+        ]
+      },
+      "abstention": {
+        "expected": false,
+        "actual": false,
+        "correct": true
+      },
+      "status": {
+        "applicable": true,
+        "expected": "response_generated",
+        "actual": "response_generated",
+        "correct": true
+      }
+    },
+    {
+      "case_id": "RAG-004",
+      "query": "What is the exact status of my refund?",
+      "passed": true,
+      "checks": {
+        "retrieval": true,
+        "answer_facts": true,
+        "citations": true,
+        "abstention": true,
+        "status": true
+      },
+      "retrieval": {
+        "applicable": false,
+        "precision_at_k": null,
+        "recall_at_k": null,
+        "mrr": null,
+        "ndcg_at_k": null,
+        "relevant_retrieved": 0,
+        "relevant_total": 0,
+        "retrieved_count": 0
+      },
+      "answer": {
+        "applicable": false,
+        "expected_fact_count": 0,
+        "matched_fact_count": 0,
+        "coverage": 1.0,
+        "matched_facts": [],
+        "missing_facts": []
+      },
+      "citations": {
+        "valid": true,
+        "citation_precision": 1.0,
+        "citation_coverage": null,
+        "cited_source_count": 0,
+        "invalid_source_ids": [],
+        "valid_source_ids": []
+      },
+      "abstention": {
+        "expected": true,
+        "actual": true,
+        "correct": true
+      },
+      "status": {
+        "applicable": true,
+        "expected": "response_abstained",
+        "actual": "response_abstained",
+        "correct": true
+      }
+    },
+    {
+      "case_id": "RAG-005",
+      "query": "Does the enterprise plan include priority support?",
+      "passed": true,
+      "checks": {
+        "retrieval": true,
+        "answer_facts": true,
+        "citations": true,
+        "abstention": true,
+        "status": true
+      },
+      "retrieval": {
+        "applicable": true,
+        "precision_at_k": 0.2,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 1.0,
+        "relevant_retrieved": 1,
+        "relevant_total": 1,
+        "retrieved_count": 2
+      },
+      "answer": {
+        "applicable": true,
+        "expected_fact_count": 1,
+        "matched_fact_count": 1,
+        "coverage": 1.0,
+        "matched_facts": [
+          "enterprise plan includes priority support"
+        ],
+        "missing_facts": []
+      },
+      "citations": {
+        "valid": true,
+        "citation_precision": 1.0,
+        "citation_coverage": 1.0,
+        "cited_source_count": 1,
+        "invalid_source_ids": [],
+        "valid_source_ids": [
+          "enterprise-plan-01"
+        ]
+      },
+      "abstention": {
+        "expected": false,
+        "actual": false,
+        "correct": true
+      },
+      "status": {
+        "applicable": true,
+        "expected": "response_generated",
+        "actual": "response_generated",
+        "correct": true
+      }
+    },
+    {
+      "case_id": "RAG-006",
+      "query": "How long do I have to return a product?",
+      "passed": true,
+      "checks": {
+        "retrieval": true,
+        "answer_facts": true,
+        "citations": true,
+        "abstention": true,
+        "status": true
+      },
+      "retrieval": {
+        "applicable": true,
+        "precision_at_k": 0.2,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 1.0,
+        "relevant_retrieved": 1,
+        "relevant_total": 1,
+        "retrieved_count": 2
+      },
+      "answer": {
+        "applicable": true,
+        "expected_fact_count": 1,
+        "matched_fact_count": 1,
+        "coverage": 1.0,
+        "matched_facts": [
+          "return eligible products within thirty days"
+        ],
+        "missing_facts": []
+      },
+      "citations": {
+        "valid": true,
+        "citation_precision": 1.0,
+        "citation_coverage": 1.0,
+        "cited_source_count": 1,
+        "invalid_source_ids": [],
+        "valid_source_ids": [
+          "return-policy-01"
+        ]
+      },
+      "abstention": {
+        "expected": false,
+        "actual": false,
+        "correct": true
+      },
+      "status": {
+        "applicable": true,
+        "expected": "response_generated",
+        "actual": "response_generated",
+        "correct": true
+      }
+    },
+    {
+      "case_id": "RAG-007",
+      "query": "Where can I download my invoice?",
+      "passed": true,
+      "checks": {
+        "retrieval": true,
+        "answer_facts": true,
+        "citations": true,
+        "abstention": true,
+        "status": true
+      },
+      "retrieval": {
+        "applicable": true,
+        "precision_at_k": 0.2,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 1.0,
+        "relevant_retrieved": 1,
+        "relevant_total": 1,
+        "retrieved_count": 2
+      },
+      "answer": {
+        "applicable": true,
+        "expected_fact_count": 1,
+        "matched_fact_count": 1,
+        "coverage": 1.0,
+        "matched_facts": [
+          "download invoice from billing section"
+        ],
+        "missing_facts": []
+      },
+      "citations": {
+        "valid": true,
+        "citation_precision": 1.0,
+        "citation_coverage": 1.0,
+        "cited_source_count": 1,
+        "invalid_source_ids": [],
+        "valid_source_ids": [
+          "billing-guide-01"
+        ]
+      },
+      "abstention": {
+        "expected": false,
+        "actual": false,
+        "correct": true
+      },
+      "status": {
+        "applicable": true,
+        "expected": "response_generated",
+        "actual": "response_generated",
+        "correct": true
+      }
+    },
+    {
+      "case_id": "RAG-008",
+      "query": "How do I reset my password?",
+      "passed": true,
+      "checks": {
+        "retrieval": true,
+        "answer_facts": true,
+        "citations": true,
+        "abstention": true,
+        "status": true
+      },
+      "retrieval": {
+        "applicable": true,
+        "precision_at_k": 0.2,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 1.0,
+        "relevant_retrieved": 1,
+        "relevant_total": 1,
+        "retrieved_count": 2
+      },
+      "answer": {
+        "applicable": true,
+        "expected_fact_count": 1,
+        "matched_fact_count": 1,
+        "coverage": 1.0,
+        "matched_facts": [
+          "password reset link by email"
+        ],
+        "missing_facts": []
+      },
+      "citations": {
+        "valid": true,
+        "citation_precision": 1.0,
+        "citation_coverage": 1.0,
+        "cited_source_count": 1,
+        "invalid_source_ids": [],
+        "valid_source_ids": [
+          "account-security-01"
+        ]
+      },
+      "abstention": {
+        "expected": false,
+        "actual": false,
+        "correct": true
+      },
+      "status": {
+        "applicable": true,
+        "expected": "response_generated",
+        "actual": "response_generated",
+        "correct": true
+      }
+    },
+    {
+      "case_id": "RAG-009",
+      "query": "Can I cancel my subscription?",
+      "passed": true,
+      "checks": {
+        "retrieval": true,
+        "answer_facts": true,
+        "citations": true,
+        "abstention": true,
+        "status": true
+      },
+      "retrieval": {
+        "applicable": true,
+        "precision_at_k": 0.2,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 1.0,
+        "relevant_retrieved": 1,
+        "relevant_total": 1,
+        "retrieved_count": 2
+      },
+      "answer": {
+        "applicable": true,
+        "expected_fact_count": 1,
+        "matched_fact_count": 1,
+        "coverage": 1.0,
+        "matched_facts": [
+          "cancel subscription before next renewal"
+        ],
+        "missing_facts": []
+      },
+      "citations": {
+        "valid": true,
+        "citation_precision": 1.0,
+        "citation_coverage": 1.0,
+        "cited_source_count": 1,
+        "invalid_source_ids": [],
+        "valid_source_ids": [
+          "subscription-policy-01"
+        ]
+      },
+      "abstention": {
+        "expected": false,
+        "actual": false,
+        "correct": true
+      },
+      "status": {
+        "applicable": true,
+        "expected": "response_generated",
+        "actual": "response_generated",
+        "correct": true
+      }
+    },
+    {
+      "case_id": "RAG-010",
+      "query": "How long does shipping take?",
+      "passed": true,
+      "checks": {
+        "retrieval": true,
+        "answer_facts": true,
+        "citations": true,
+        "abstention": true,
+        "status": true
+      },
+      "retrieval": {
+        "applicable": true,
+        "precision_at_k": 0.2,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 1.0,
+        "relevant_retrieved": 1,
+        "relevant_total": 1,
+        "retrieved_count": 2
+      },
+      "answer": {
+        "applicable": true,
+        "expected_fact_count": 1,
+        "matched_fact_count": 1,
+        "coverage": 1.0,
+        "matched_facts": [
+          "shipping takes three to five business days"
+        ],
+        "missing_facts": []
+      },
+      "citations": {
+        "valid": true,
+        "citation_precision": 1.0,
+        "citation_coverage": 1.0,
+        "cited_source_count": 1,
+        "invalid_source_ids": [],
+        "valid_source_ids": [
+          "shipping-policy-01"
+        ]
+      },
+      "abstention": {
+        "expected": false,
+        "actual": false,
+        "correct": true
+      },
+      "status": {
+        "applicable": true,
+        "expected": "response_generated",
+        "actual": "response_generated",
+        "correct": true
+      }
+    },
+    {
+      "case_id": "RAG-011",
+      "query": "What are the customer support hours?",
+      "passed": true,
+      "checks": {
+        "retrieval": true,
+        "answer_facts": true,
+        "citations": true,
+        "abstention": true,
+        "status": true
+      },
+      "retrieval": {
+        "applicable": true,
+        "precision_at_k": 0.2,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 1.0,
+        "relevant_retrieved": 1,
+        "relevant_total": 1,
+        "retrieved_count": 2
+      },
+      "answer": {
+        "applicable": true,
+        "expected_fact_count": 2,
+        "matched_fact_count": 2,
+        "coverage": 1.0,
+        "matched_facts": [
+          "support available Monday through Friday",
+          "9 AM to 6 PM"
+        ],
+        "missing_facts": []
+      },
+      "citations": {
+        "valid": true,
+        "citation_precision": 1.0,
+        "citation_coverage": 1.0,
+        "cited_source_count": 1,
+        "invalid_source_ids": [],
+        "valid_source_ids": [
+          "support-hours-01"
+        ]
+      },
+      "abstention": {
+        "expected": false,
+        "actual": false,
+        "correct": true
+      },
+      "status": {
+        "applicable": true,
+        "expected": "response_generated",
+        "actual": "response_generated",
+        "correct": true
+      }
+    },
+    {
+      "case_id": "RAG-012",
+      "query": "How long is customer data retained?",
+      "passed": true,
+      "checks": {
+        "retrieval": true,
+        "answer_facts": true,
+        "citations": true,
+        "abstention": true,
+        "status": true
+      },
+      "retrieval": {
+        "applicable": true,
+        "precision_at_k": 0.2,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 1.0,
+        "relevant_retrieved": 1,
+        "relevant_total": 1,
+        "retrieved_count": 2
+      },
+      "answer": {
+        "applicable": true,
+        "expected_fact_count": 1,
+        "matched_fact_count": 1,
+        "coverage": 1.0,
+        "matched_facts": [
+          "customer account data retained for ninety days"
+        ],
+        "missing_facts": []
+      },
+      "citations": {
+        "valid": true,
+        "citation_precision": 1.0,
+        "citation_coverage": 1.0,
+        "cited_source_count": 1,
+        "invalid_source_ids": [],
+        "valid_source_ids": [
+          "privacy-policy-01"
+        ]
+      },
+      "abstention": {
+        "expected": false,
+        "actual": false,
+        "correct": true
+      },
+      "status": {
+        "applicable": true,
+        "expected": "response_generated",
+        "actual": "response_generated",
+        "correct": true
+      }
+    },
+    {
+      "case_id": "RAG-013",
+      "query": "How long does the free trial last?",
+      "passed": true,
+      "checks": {
+        "retrieval": true,
+        "answer_facts": true,
+        "citations": true,
+        "abstention": true,
+        "status": true
+      },
+      "retrieval": {
+        "applicable": true,
+        "precision_at_k": 0.2,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 1.0,
+        "relevant_retrieved": 1,
+        "relevant_total": 1,
+        "retrieved_count": 2
+      },
+      "answer": {
+        "applicable": true,
+        "expected_fact_count": 1,
+        "matched_fact_count": 1,
+        "coverage": 1.0,
+        "matched_facts": [
+          "free trial lasts fourteen days"
+        ],
+        "missing_facts": []
+      },
+      "citations": {
+        "valid": true,
+        "citation_precision": 1.0,
+        "citation_coverage": 1.0,
+        "cited_source_count": 1,
+        "invalid_source_ids": [],
+        "valid_source_ids": [
+          "trial-policy-01"
+        ]
+      },
+      "abstention": {
+        "expected": false,
+        "actual": false,
+        "correct": true
+      },
+      "status": {
+        "applicable": true,
+        "expected": "response_generated",
+        "actual": "response_generated",
+        "correct": true
+      }
+    },
+    {
+      "case_id": "RAG-014",
+      "query": "Which payment cards are accepted?",
+      "passed": true,
+      "checks": {
+        "retrieval": true,
+        "answer_facts": true,
+        "citations": true,
+        "abstention": true,
+        "status": true
+      },
+      "retrieval": {
+        "applicable": true,
+        "precision_at_k": 0.2,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 1.0,
+        "relevant_retrieved": 1,
+        "relevant_total": 1,
+        "retrieved_count": 2
+      },
+      "answer": {
+        "applicable": true,
+        "expected_fact_count": 1,
+        "matched_fact_count": 1,
+        "coverage": 1.0,
+        "matched_facts": [
+          "accept Visa and Mastercard"
+        ],
+        "missing_facts": []
+      },
+      "citations": {
+        "valid": true,
+        "citation_precision": 1.0,
+        "citation_coverage": 1.0,
+        "cited_source_count": 1,
+        "invalid_source_ids": [],
+        "valid_source_ids": [
+          "payment-policy-01"
+        ]
+      },
+      "abstention": {
+        "expected": false,
+        "actual": false,
+        "correct": true
+      },
+      "status": {
+        "applicable": true,
+        "expected": "response_generated",
+        "actual": "response_generated",
+        "correct": true
+      }
+    },
+    {
+      "case_id": "RAG-015",
+      "query": "Where will my refund be credited?",
+      "passed": true,
+      "checks": {
+        "retrieval": true,
+        "answer_facts": true,
+        "citations": true,
+        "abstention": true,
+        "status": true
+      },
+      "retrieval": {
+        "applicable": true,
+        "precision_at_k": 0.2,
+        "recall_at_k": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_k": 1.0,
+        "relevant_retrieved": 1,
+        "relevant_total": 1,
+        "retrieved_count": 2
+      },
+      "answer": {
+        "applicable": true,
+        "expected_fact_count": 1,
+        "matched_fact_count": 1,
+        "coverage": 1.0,
+        "matched_facts": [
+          "refunds credited to original payment method"
+        ],
+        "missing_facts": []
+      },
+      "citations": {
+        "valid": true,
+        "citation_precision": 1.0,
+        "citation_coverage": 1.0,
+        "cited_source_count": 1,
+        "invalid_source_ids": [],
+        "valid_source_ids": [
+          "refund-method-01"
+        ]
+      },
+      "abstention": {
+        "expected": false,
+        "actual": false,
+        "correct": true
+      },
+      "status": {
+        "applicable": true,
+        "expected": "response_generated",
+        "actual": "response_generated",
+        "correct": true
+      }
+    }
+  ],
+  "quality_gates": {
+    "passed": true,
+    "checks": {
+      "minimum_dataset_pass_rate": {
+        "metric": "pass_rate",
+        "expected_minimum": 1.0,
+        "actual": 1.0,
+        "passed": true
+      },
+      "minimum_recall_at_k": {
+        "metric": "recall_at_k",
+        "expected_minimum": 0.85,
+        "actual": 1.0,
+        "passed": true
+      },
+      "minimum_answer_fact_coverage": {
+        "metric": "answer_fact_coverage",
+        "expected_minimum": 0.9,
+        "actual": 1.0,
+        "passed": true
+      },
+      "minimum_citation_coverage": {
+        "metric": "citation_coverage",
+        "expected_minimum": 1.0,
+        "actual": 1.0,
+        "passed": true
+      },
+      "minimum_abstention_accuracy": {
+        "metric": "abstention_accuracy",
+        "expected_minimum": 1.0,
+        "actual": 1.0,
+        "passed": true
+      }
+    }
+  },
+  "metadata": {
+    "dataset": "C:\\Users\\mnmid\\OMNICHANNEL-AI\\ai-service\\evaluation\\rag_golden_dataset.jsonl",
+    "thresholds": "C:\\Users\\mnmid\\OMNICHANNEL-AI\\ai-service\\evaluation\\rag_thresholds.json",
+    "generated_at": "2026-12-04T10:05:06.011882+00:00",
+    "evaluation_mode": "deterministic"
+  }
+}

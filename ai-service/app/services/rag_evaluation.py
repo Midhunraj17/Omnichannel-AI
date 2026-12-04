@@ -5,7 +5,6 @@ from __future__ import annotations
 import math
 import re
 
-from collections import defaultdict
 from typing import Any
 
 
@@ -25,7 +24,6 @@ class EvaluationError(ValueError):
 def _validate_string(value: Any, field: str) -> str:
 
     if not isinstance(value, str) or not value.strip():
-
         raise EvaluationError(
             f"{field} must be a non-empty string."
         )
@@ -39,7 +37,6 @@ def _validate_string_list(
 ) -> list[str]:
 
     if not isinstance(value, list):
-
         raise EvaluationError(
             f"{field} must be a list."
         )
@@ -49,7 +46,6 @@ def _validate_string_list(
     for item in value:
 
         if not isinstance(item, str) or not item.strip():
-
             raise EvaluationError(
                 f"{field} must contain non-empty strings."
             )
@@ -69,11 +65,60 @@ def _normalize_text(text: str) -> str:
     return " ".join(tokens)
 
 
+def _fact_tokens(text: str) -> list[str]:
+
+    tokens = re.findall(
+        r"[a-z0-9]+",
+        text.casefold(),
+    )
+
+    stop_words = {
+        "a", "an", "and", "are", "as", "at", "be",
+        "been", "being", "but", "by", "can", "could",
+        "do", "does", "for", "from", "had", "has",
+        "have", "he", "her", "hers", "him", "his",
+        "how", "i", "in", "into", "is", "it", "its",
+        "may", "might", "must", "of", "on", "or",
+        "our", "ours", "she", "should", "that", "the",
+        "their", "theirs", "them", "there", "these",
+        "they", "this", "those", "to", "was", "we",
+        "were", "what", "when", "where", "which",
+        "who", "will", "with", "would", "you",
+        "your", "yours",
+    }
+
+    return [
+        token
+        for token in tokens
+        if token not in stop_words
+    ]
+
+
+def _contains_ordered_fact(
+    sentence_tokens: list[str],
+    fact_tokens: list[str],
+) -> bool:
+
+    if not fact_tokens:
+        return False
+
+    position = 0
+
+    for token in sentence_tokens:
+
+        if token == fact_tokens[position]:
+
+            position += 1
+
+            if position == len(fact_tokens):
+                return True
+
+    return False
+
+
 def _deduplicate(values: list[str]) -> list[str]:
 
-    return list(
-        dict.fromkeys(values)
-    )
+    return list(dict.fromkeys(values))
 
 
 def _calculate_precision(
@@ -105,7 +150,6 @@ def _calculate_mrr(
     ):
 
         if relevance:
-
             return 1.0 / rank
 
     return 0.0
@@ -156,15 +200,12 @@ def evaluate_retrieval(
 ) -> dict[str, Any]:
 
     if not isinstance(k, int) or isinstance(k, bool) or k < 1:
-
         raise EvaluationError(
             "k must be a positive integer."
         )
 
     expected = set(
-        _deduplicate(
-            expected_relevant_source_ids
-        )
+        _deduplicate(expected_relevant_source_ids)
     )
 
     retrieved = _deduplicate(
@@ -191,14 +232,11 @@ def evaluate_retrieval(
         for source_id in top_results
     ]
 
-    # Missing result positions are treated as non-relevant.
     relevance.extend(
         [0] * (k - len(relevance))
     )
 
-    relevant_retrieved = sum(
-        relevance
-    )
+    relevant_retrieved = sum(relevance)
 
     return {
         "applicable": True,
@@ -210,9 +248,7 @@ def evaluate_retrieval(
             relevant_retrieved,
             len(expected),
         ),
-        "mrr": _calculate_mrr(
-            relevance
-        ),
+        "mrr": _calculate_mrr(relevance),
         "ndcg_at_k": _calculate_ndcg(
             relevance,
             len(expected),
@@ -228,22 +264,18 @@ def evaluate_answer_facts(
     expected_facts: list[str],
 ) -> dict[str, Any]:
 
-    normalized_answer = _normalize_text(
-        answer
-    )
-
-    normalized_facts = [
-        _normalize_text(fact)
-        for fact in expected_facts
+    applicable_facts = [
+        (original, _fact_tokens(original))
+        for original in expected_facts
     ]
 
-    normalized_facts = [
-        fact
-        for fact in normalized_facts
-        if fact
+    applicable_facts = [
+        (original, tokens)
+        for original, tokens in applicable_facts
+        if tokens
     ]
 
-    if not normalized_facts:
+    if not applicable_facts:
 
         return {
             "applicable": False,
@@ -254,35 +286,62 @@ def evaluate_answer_facts(
             "missing_facts": [],
         }
 
+    sentences = re.split(
+        r"(?<=[.!?])\s+|[\r\n]+",
+        answer,
+    )
+
+    sentence_tokens = [
+        _fact_tokens(sentence)
+        for sentence in sentences
+        if sentence.strip()
+    ]
+
+    negations = {
+        "not",
+        "never",
+        "no",
+        "cannot",
+        "cant",
+        "without",
+        "neither",
+        "nor",
+    }
+
     matched = []
     missing = []
 
-    padded_answer = (
-        f" {normalized_answer} "
-    )
+    for original, fact_tokens in applicable_facts:
 
-    for original, normalized in zip(
-        expected_facts,
-        normalized_facts,
-    ):
+        fact_matched = False
 
-        if (
-            f" {normalized} " in padded_answer
-        ):
+        for tokens in sentence_tokens:
 
+            # Do not treat an explicitly negated statement
+            # as evidence for a positive expected fact.
+            if negations.intersection(tokens):
+                continue
+
+            if _contains_ordered_fact(
+                tokens,
+                fact_tokens,
+            ):
+
+                fact_matched = True
+                break
+
+        if fact_matched:
             matched.append(original)
-
         else:
-
             missing.append(original)
 
     coverage = (
-        len(matched) / len(normalized_facts)
+        len(matched) / len(applicable_facts)
     )
 
     return {
         "applicable": True,
-        "expected_fact_count": len(normalized_facts),
+        "expected_fact_count": len(applicable_facts),
         "matched_fact_count": len(matched),
         "coverage": coverage,
         "matched_facts": matched,
@@ -297,20 +356,14 @@ def evaluate_citations(
 ) -> dict[str, Any]:
 
     expected = set(
-        _deduplicate(
-            expected_relevant_source_ids
-        )
+        _deduplicate(expected_relevant_source_ids)
     )
 
     retrieved = set(
-        _deduplicate(
-            retrieved_source_ids
-        )
+        _deduplicate(retrieved_source_ids)
     )
 
-    cited = _deduplicate(
-        cited_source_ids
-    )
+    cited = _deduplicate(cited_source_ids)
 
     cited_set = set(cited)
 
@@ -319,11 +372,8 @@ def evaluate_citations(
     )
 
     if not expected:
-
         coverage = None
-
     else:
-
         coverage = (
             len(cited_set & expected)
             / len(expected)
@@ -351,7 +401,6 @@ def evaluate_citations(
 def _validate_case(case: dict[str, Any]) -> dict[str, Any]:
 
     if not isinstance(case, dict):
-
         raise EvaluationError(
             "Every evaluation case must be an object."
         )
@@ -391,7 +440,6 @@ def _validate_case(case: dict[str, Any]) -> dict[str, Any]:
     ):
 
         if not isinstance(case.get(field), bool):
-
             raise EvaluationError(
                 f"{field} must be a boolean."
             )
@@ -404,7 +452,6 @@ def _validate_case(case: dict[str, Any]) -> dict[str, Any]:
         value = case.get(field)
 
         if value is not None:
-
             normalized[field] = _validate_string(
                 value,
                 field,
@@ -420,9 +467,7 @@ def evaluate_case(
     thresholds: dict[str, float] | None = None,
 ) -> dict[str, Any]:
 
-    case = _validate_case(
-        case
-    )
+    case = _validate_case(case)
 
     configured_thresholds = dict(
         DEFAULT_THRESHOLDS
@@ -431,14 +476,11 @@ def evaluate_case(
     if thresholds is not None:
 
         if not isinstance(thresholds, dict):
-
             raise EvaluationError(
                 "thresholds must be a dictionary."
             )
 
-        configured_thresholds.update(
-            thresholds
-        )
+        configured_thresholds.update(thresholds)
 
     for name, value in configured_thresholds.items():
 
@@ -480,8 +522,7 @@ def evaluate_case(
     )
 
     status_correct = (
-        case["expected_status"]
-        == case["actual_status"]
+        case["expected_status"] == case["actual_status"]
         if status_applicable
         else None
     )
@@ -557,7 +598,6 @@ def evaluate_dataset(
 ) -> dict[str, Any]:
 
     if not isinstance(cases, list) or not cases:
-
         raise EvaluationError(
             "Evaluation dataset must contain at least one case."
         )
@@ -573,7 +613,6 @@ def evaluate_dataset(
     ]
 
     if len(case_ids) != len(set(case_ids)):
-
         raise EvaluationError(
             "Evaluation case IDs must be unique."
         )
@@ -647,10 +686,12 @@ def evaluate_dataset(
             item["citation_coverage"]
             for item in citation_results
         ]),
-        "abstention_accuracy": sum(
-            result["abstention"]["correct"]
-            for result in results
-        ) / len(results),
+        "abstention_accuracy": (
+            sum(
+                result["abstention"]["correct"]
+                for result in results
+            ) / len(results)
+        ),
     }
 
     return {
