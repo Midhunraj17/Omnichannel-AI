@@ -1,4 +1,4 @@
-"""Controlled orchestration with hybrid and contextual AI resolution."""
+"""Controlled orchestration with grounded answer verification."""
 
 import logging
 
@@ -57,6 +57,11 @@ from app.services.contextual_resolution import (
     resolve_context,
 )
 
+from app.services.grounded_answer_verifier import (
+    ABSTENTION_MESSAGE,
+    verify_grounded_answer,
+)
+
 
 logger = logging.getLogger(__name__)
 
@@ -86,7 +91,7 @@ def orchestrate(
     request: OrchestrationRequest,
 ) -> OrchestrationResponse:
 
-    """Execute the hybrid AI and contextual resolution pipeline."""
+    """Execute the hybrid AI and grounded response pipeline."""
 
     # -----------------------------------------------------
     # 1. CONVERSATION CONTEXT
@@ -397,8 +402,6 @@ def orchestrate(
             contextual_result.contextual_context
         ),
 
-        # PHASE 5.9 — RAG CONTEXT FORWARDING
-
         knowledge_base_enabled=(
             request.knowledge_base_enabled
         ),
@@ -445,20 +448,56 @@ def orchestrate(
         )
 
     # -----------------------------------------------------
-    # 14. FINAL RESPONSE
+    # 14. PHASE 6.8 — GROUNDED ANSWER VERIFICATION
+    # -----------------------------------------------------
+
+    verification = verify_grounded_answer(
+
+        response=generated.response,
+
+        knowledge_context=request.knowledge_context,
+
+        knowledge_base_enabled=(
+            request.knowledge_base_enabled
+        ),
+
+    )
+
+    final_response = generated.response
+
+    final_status = "response_generated"
+
+    if verification["abstained"]:
+
+        final_response = ABSTENTION_MESSAGE
+
+        final_status = "response_abstained"
+
+        logger.warning(
+            (
+                "Grounded answer verification rejected "
+                "generated response. Unsupported claims: %s"
+            ),
+            verification["unsupported_claim_count"],
+        )
+
+    # -----------------------------------------------------
+    # 15. FINAL RESPONSE
     # -----------------------------------------------------
 
     return OrchestrationResponse(
 
-        status="response_generated",
+        status=final_status,
 
-        response=generated.response,
+        response=final_response,
 
         model=generated.model,
 
         finish_reason=generated.finish_reason,
 
         usage=generated.usage,
+
+        grounding_verification=verification,
 
         **common,
 

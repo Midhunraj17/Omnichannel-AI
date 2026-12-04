@@ -91,10 +91,6 @@ class OrchestrationRequest(BaseModel):
         max_length=3000,
     )
 
-    # -------------------------------------------------
-    # PHASE 5.9 — KNOWLEDGE BASE INPUT
-    # -------------------------------------------------
-
     knowledge_base_enabled: bool = False
 
     knowledge_context: str | None = Field(
@@ -168,6 +164,7 @@ class OrchestrationResponse(BaseModel):
 
     status: Literal[
         "response_generated",
+        "response_abstained",
         "clarification_required",
         "handoff_required",
         "agent_routing_required",
@@ -195,6 +192,10 @@ class OrchestrationResponse(BaseModel):
     finish_reason: str | None = None
 
     usage: dict | None = None
+
+    grounding_verification: dict = Field(
+        default_factory=dict,
+    )
 
     context_history_messages_included: int
 
