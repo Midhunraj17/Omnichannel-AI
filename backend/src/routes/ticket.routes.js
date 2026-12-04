@@ -17,6 +17,10 @@ import {
 } from '../controllers/ticket-pipeline.controller.js';
 
 import {
+    ticketLifecycleController
+} from '../controllers/ticket-lifecycle.controller.js';
+
+import {
     authenticateUser
 } from '../middleware/auth.middleware.js';
 
@@ -25,10 +29,6 @@ import {
     requireRoles
 } from '../middleware/organization.middleware.js';
 
-
-// =====================================================
-// ROUTER FACTORY
-// =====================================================
 
 export const createTicketRouter = ({
 
@@ -40,114 +40,115 @@ export const createTicketRouter = ({
 
     ticketIntakeControllerFn = ticketIntakeController,
 
-    ticketEscalationControllerFn =
-        ticketEscalationController,
+    ticketEscalationControllerFn = ticketEscalationController,
 
-    ticketPipelineControllerFn =
-        ticketPipelineController
+    ticketPipelineControllerFn = ticketPipelineController,
+
+    ticketLifecycleControllerFn = ticketLifecycleController
 
 } = {}) => {
 
     const router = express.Router();
 
+    // =================================================
+    // COMMON AUTHORIZATION
+    // =================================================
 
-    // -------------------------------------------------
-    // END-TO-END CUSTOMER SUPPORT PIPELINE
-    // -------------------------------------------------
+    router.use(
+        authenticateUserMiddleware,
+        requireOrganizationMiddleware,
+        requireRoles(
+            'owner',
+            'admin',
+            'support_agent'
+        )
+    );
+
+    // =================================================
+    // TICKET LISTING
+    // =================================================
+
+    router.get(
+        '/',
+        ticketLifecycleControllerFn.list
+    );
+
+    // =================================================
+    // AI TICKET PIPELINE
+    // =================================================
 
     router.post(
-
         '/pipeline/from-conversation',
-
-        authenticateUserMiddleware,
-
-        requireOrganizationMiddleware,
-
-        requireRoles(
-            'owner',
-            'admin',
-            'support_agent'
-        ),
-
         ticketPipelineControllerFn
-
     );
 
-
-    // -------------------------------------------------
-    // CREATE TICKET FROM CONVERSATION
-    // -------------------------------------------------
+    // =================================================
+    // TICKET INTAKE
+    // =================================================
 
     router.post(
-
         '/from-conversation',
-
-        authenticateUserMiddleware,
-
-        requireOrganizationMiddleware,
-
-        requireRoles(
-            'owner',
-            'admin',
-            'support_agent'
-        ),
-
         ticketIntakeControllerFn
-
     );
 
+    // =================================================
+    // TICKET DETAILS
+    // =================================================
 
-    // -------------------------------------------------
-    // AUTOMATIC TICKET ASSIGNMENT
-    // -------------------------------------------------
+    router.get(
+        '/:ticketId',
+        ticketLifecycleControllerFn.details
+    );
+
+    // =================================================
+    // TICKET STATUS
+    // =================================================
+
+    router.patch(
+        '/:ticketId/status',
+        ticketLifecycleControllerFn.updateStatus
+    );
+
+    // =================================================
+    // TICKET COMMENTS
+    // =================================================
+
+    router.get(
+        '/:ticketId/comments',
+        ticketLifecycleControllerFn.comments
+    );
 
     router.post(
+        '/:ticketId/comments',
+        ticketLifecycleControllerFn.addComment
+    );
 
+    // =================================================
+    // AUTOMATIC ASSIGNMENT
+    // =================================================
+
+    router.post(
         '/:ticketId/auto-assign',
 
-        authenticateUserMiddleware,
-
-        requireOrganizationMiddleware,
-
-        requireRoles(
-            'owner',
-            'admin'
-        ),
+        requireRoles('owner', 'admin'),
 
         ticketRoutingControllerFn
-
     );
 
-
-    // -------------------------------------------------
-    // EVALUATE AND APPLY TICKET ESCALATION
-    // -------------------------------------------------
+    // =================================================
+    // ESCALATION
+    // =================================================
 
     router.post(
-
         '/:ticketId/escalation/evaluate',
 
-        authenticateUserMiddleware,
-
-        requireOrganizationMiddleware,
-
-        requireRoles(
-            'owner',
-            'admin'
-        ),
+        requireRoles('owner', 'admin'),
 
         ticketEscalationControllerFn
-
     );
 
-
     return router;
-
 };
 
-
-// =====================================================
-// PRODUCTION ROUTER
-// =====================================================
 
 export default createTicketRouter();
