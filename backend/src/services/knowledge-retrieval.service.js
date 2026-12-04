@@ -16,6 +16,8 @@ const DEFAULT_SCORE_THRESHOLD = 0.15;
 const MAX_HYBRID_CANDIDATES = 20;
 const DEFAULT_MIN_RERANK_SCORE = 0.0;
 const DEFAULT_MAX_CONTEXT_CHARACTERS = 8000;
+const RRF_K = 60;
+const MAX_QUERY_VARIANTS = 3;
 
 
 const createError = (message, statusCode = 400) => {
@@ -73,7 +75,15 @@ const callAIService = async (endpoint, payload, fetchImpl) => {
 };
 
 
-const generateQueryEmbedding = async (query, fetchImpl) => {
+const isValidEmbedding = embedding =>
+    Array.isArray(embedding)
+    && embedding.length === EMBEDDING_DIMENSION
+    && embedding.every(
+        value => typeof value === 'number' && Number.isFinite(value)
+    );
+
+
+const generateQueryEmbeddings = async (query, fetchImpl) => {
     const result = await callAIService(
         '/api/v1/knowledge/embed-query',
         { query },
@@ -82,24 +92,12 @@ const generateQueryEmbedding = async (query, fetchImpl) => {
 
     if (
         !result.success
-        || !Array.isArray(result.embedding)
-        || result.embedding.length !== EMBEDDING_DIMENSION
-        || result.embedding.some(
-            value =>
-                typeof value !== 'number'
-                || !Number.isFinite(value)
-        )
+        || !isValidEmbedding(result.embedding)
+        || result.model !== EMBEDDING_MODEL
     ) {
         throw createError(
             'Invalid query embedding returned by AI service.',
             502
-        );
-    }
-
-    if (result.model !== EMBEDDING_MODEL) {
-        throw createError(
-            'Query and document embedding models do not match.',
-            503
         );
     }
 
@@ -116,10 +114,67 @@ const generateQueryEmbedding = async (query, fetchImpl) => {
         );
     }
 
+    let variants = [{
+        query: normalizedQuery,
+        variant_type: 'primary',
+        embedding: result.embedding
+    }];
+
+    if (Array.isArray(result.query_variants)) {
+        if (
+            result.query_variants.length < 1
+            || result.query_variants.length > MAX_QUERY_VARIANTS
+        ) {
+            throw createError(
+                'AI service returned an invalid number of query variants.',
+                502
+            );
+        }
+
+        variants = result.query_variants.map((variant, index) => {
+            if (
+                !variant
+                || typeof variant.query !== 'string'
+                || !variant.query.trim()
+                || variant.query.length > 5000
+                || !isValidEmbedding(variant.embedding)
+                || typeof variant.variant_type !== 'string'
+            ) {
+                throw createError(
+                    `AI service returned an invalid query variant at index ${index}.`,
+                    502
+                );
+            }
+
+            return {
+                query: variant.query.trim(),
+                variant_type: variant.variant_type,
+                embedding: variant.embedding
+            };
+        });
+
+        if (
+            variants[0].variant_type !== 'primary'
+            || variants[0].query !== normalizedQuery
+            || variants[0].embedding.some(
+                (value, index) => value !== result.embedding[index]
+            )
+        ) {
+            throw createError(
+                'AI service returned an inconsistent primary query variant.',
+                502
+            );
+        }
+    }
+
     return {
-        embedding: result.embedding,
         normalizedQuery,
-        preprocessing: result.preprocessing || null
+        preprocessing: result.preprocessing || null,
+        expansion: result.query_expansion || {
+            version: 'legacy',
+            variant_count: 1
+        },
+        variants
     };
 };
 
@@ -158,6 +213,145 @@ const validateRerankingResponse = (response, topK) => {
     }
 
     return response;
+};
+
+
+const retrieveVariantCandidates = async ({
+    database,
+    organizationId,
+    knowledgeBaseId,
+    variant,
+    candidateCount,
+    scoreThreshold
+}) => {
+    const vectorLiteral = `[${variant.embedding.join(',')}]`;
+
+    const result = await database.query(
+        `
+            SELECT
+                chunk_id,
+                document_id,
+                file_name,
+                chunk_index,
+                content,
+                metadata,
+                similarity,
+                semantic_similarity,
+                lexical_score,
+                semantic_rank,
+                lexical_rank,
+                hybrid_score
+            FROM public.search_knowledge_chunks_hybrid(
+                $1::uuid,
+                $2::uuid,
+                $3::extensions.vector,
+                $4::text,
+                $5::text,
+                $6::integer,
+                $7::double precision,
+                $8::integer
+            )
+        `,
+        [
+            organizationId,
+            knowledgeBaseId,
+            vectorLiteral,
+            EMBEDDING_MODEL,
+            variant.query,
+            candidateCount,
+            scoreThreshold,
+            candidateCount
+        ]
+    );
+
+    return result.rows;
+};
+
+
+const fuseCandidatesWithRRF = (variantRows, maxCandidates) => {
+    const fused = new Map();
+
+    for (const rows of variantRows) {
+        const seenInVariant = new Set();
+
+        rows.forEach((row, index) => {
+            if (
+                !row
+                || typeof row.chunk_id !== 'string'
+                || !row.chunk_id
+                || seenInVariant.has(row.chunk_id)
+            ) {
+                return;
+            }
+
+            seenInVariant.add(row.chunk_id);
+
+            const rank = index + 1;
+            const current = fused.get(row.chunk_id);
+
+            if (!current) {
+                fused.set(row.chunk_id, {
+                    ...row,
+                    hybrid_score: 1 / (RRF_K + rank),
+                    semantic_similarity:
+                        Number.isFinite(row.semantic_similarity)
+                            ? row.semantic_similarity
+                            : null,
+                    lexical_score:
+                        Number.isFinite(row.lexical_score)
+                            ? row.lexical_score
+                            : null
+                });
+                return;
+            }
+
+            current.hybrid_score += 1 / (RRF_K + rank);
+
+            if (
+                Number.isFinite(row.semantic_similarity)
+                && (
+                    !Number.isFinite(current.semantic_similarity)
+                    || row.semantic_similarity > current.semantic_similarity
+                )
+            ) {
+                current.semantic_similarity = row.semantic_similarity;
+            }
+
+            if (
+                Number.isFinite(row.lexical_score)
+                && (
+                    !Number.isFinite(current.lexical_score)
+                    || row.lexical_score > current.lexical_score
+                )
+            ) {
+                current.lexical_score = row.lexical_score;
+            }
+
+            if (
+                Number.isInteger(row.semantic_rank)
+                && (
+                    !Number.isInteger(current.semantic_rank)
+                    || row.semantic_rank < current.semantic_rank
+                )
+            ) {
+                current.semantic_rank = row.semantic_rank;
+            }
+
+            if (
+                Number.isInteger(row.lexical_rank)
+                && (
+                    !Number.isInteger(current.lexical_rank)
+                    || row.lexical_rank < current.lexical_rank
+                )
+            ) {
+                current.lexical_rank = row.lexical_rank;
+            }
+        });
+    }
+
+    return [...fused.values()]
+        .sort((a, b) => b.hybrid_score - a.hybrid_score)
+        .slice(0, maxCandidates);
 };
 
 
@@ -241,65 +435,51 @@ export const createKnowledgeRetrievalService = ({
             );
         }
 
-        const embeddingResult = await generateQueryEmbedding(
+        const embeddingResult = await generateQueryEmbeddings(
             originalQuery,
             fetchImpl
         );
-
-        const embedding = embeddingResult.embedding;
-        const retrievalQuery = embeddingResult.normalizedQuery;
-        const vectorLiteral = `[${embedding.join(',')}]`;
 
         const candidateCount = Math.min(
             MAX_HYBRID_CANDIDATES,
             topK * 4
         );
 
-        const hybridResult = await database.query(
-            `
-                SELECT
-                    chunk_id,
-                    document_id,
-                    file_name,
-                    chunk_index,
-                    content,
-                    metadata,
-                    similarity,
-                    semantic_similarity,
-                    lexical_score,
-                    semantic_rank,
-                    lexical_rank,
-                    hybrid_score
-                FROM public.search_knowledge_chunks_hybrid(
-                    $1::uuid,
-                    $2::uuid,
-                    $3::extensions.vector,
-                    $4::text,
-                    $5::text,
-                    $6::integer,
-                    $7::double precision,
-                    $8::integer
-                )
-            `,
-            [
-                organizationId,
-                knowledgeBaseId,
-                vectorLiteral,
-                EMBEDDING_MODEL,
-                retrievalQuery,
-                candidateCount,
-                scoreThreshold,
-                candidateCount
-            ]
+        const variantRows = await Promise.all(
+            embeddingResult.variants.map(variant =>
+                retrieveVariantCandidates({
+                    database,
+                    organizationId,
+                    knowledgeBaseId,
+                    variant,
+                    candidateCount,
+                    scoreThreshold
+                })
+            )
         );
 
-        if (!hybridResult.rowCount) {
+        const fusedCandidates = fuseCandidatesWithRRF(
+            variantRows,
+            MAX_HYBRID_CANDIDATES
+        );
+
+        const queryExpansion = {
+            version: embeddingResult.expansion.version || '1.0.0',
+            variant_count: embeddingResult.variants.length,
+            variants: embeddingResult.variants.map(variant => ({
+                variant_type: variant.variant_type,
+                query: variant.query
+            }))
+        };
+
+        if (!fusedCandidates.length) {
             return {
                 success: true,
                 knowledge_base_id: knowledgeBaseId,
-                query: retrievalQuery,
+                query: embeddingResult.normalizedQuery,
                 original_query: originalQuery,
                 query_preprocessing: embeddingResult.preprocessing,
+                query_expansion: queryExpansion,
                 retrieval_method: 'hybrid_rrf',
                 reranking_method: 'cohere_rerank',
                 embedding_model: EMBEDDING_MODEL,
@@ -317,8 +497,8 @@ export const createKnowledgeRetrievalService = ({
         const rerankingResult = await callAIService(
             '/api/v1/knowledge/rerank-context',
             {
-                query: retrievalQuery,
-                documents: hybridResult.rows,
+                query: embeddingResult.normalizedQuery,
+                documents: fusedCandidates,
                 top_n: topK,
                 min_relevance_score: minRerankScore,
                 max_context_characters: DEFAULT_MAX_CONTEXT_CHARACTERS
@@ -334,13 +514,14 @@ export const createKnowledgeRetrievalService = ({
         return {
             success: true,
             knowledge_base_id: knowledgeBaseId,
-            query: retrievalQuery,
+            query: embeddingResult.normalizedQuery,
             original_query: originalQuery,
             query_preprocessing: embeddingResult.preprocessing,
+            query_expansion: queryExpansion,
             retrieval_method: 'hybrid_rrf',
             reranking_method: 'cohere_rerank',
             embedding_model: EMBEDDING_MODEL,
-            candidate_count: hybridResult.rowCount,
+            candidate_count: fusedCandidates.length,
             result_count: validatedResult.results.length,
             results: validatedResult.results,
             context: validatedResult.context,

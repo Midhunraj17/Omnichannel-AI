@@ -15,8 +15,8 @@ from app.services.knowledge_ingestion import (
     MAX_FILE_BYTES,
     ingest_document,
 )
-from app.services.query_embedding_service import generate_query_embedding
-from app.services.query_preprocessing import preprocess_query
+from app.services.query_embedding_service import generate_query_embeddings
+from app.services.query_expansion import expand_query
 from app.services.reranking_service import (
     RerankingError,
     RerankingProviderError,
@@ -81,26 +81,43 @@ def ingest_knowledge_document(payload: DocumentIngestionRequest):
 @router.post("/knowledge/embed-query")
 def embed_knowledge_query(payload: QueryEmbeddingRequest):
     try:
-        preprocessing = preprocess_query(payload.query)
-        embedding = generate_query_embedding(
-            preprocessing["normalized_query"]
+        expansion = expand_query(payload.query)
+        query_variants = expansion["variants"]
+        embeddings = generate_query_embeddings(
+            [variant["query"] for variant in query_variants]
         )
+
+        embedded_variants = [
+            {
+                **variant,
+                "embedding": embedding,
+            }
+            for variant, embedding in zip(query_variants, embeddings)
+        ]
+
+        primary_embedding = embedded_variants[0]["embedding"]
 
         return {
             "success": True,
             "model": settings.COHERE_EMBED_MODEL,
-            "dimension": len(embedding),
-            "original_query": preprocessing["original_query"],
-            "normalized_query": preprocessing["normalized_query"],
+            "dimension": len(primary_embedding),
+            "original_query": expansion["original_query"],
+            "normalized_query": expansion["normalized_query"],
             "preprocessing": {
-                "query_type": preprocessing["query_type"],
-                "tokens": preprocessing["tokens"],
-                "has_negation": preprocessing["has_negation"],
-                "was_modified": preprocessing["was_modified"],
-                "modifications": preprocessing["modifications"],
-                "version": preprocessing["preprocessing_version"],
+                "query_type": expansion["query_type"],
+                "tokens": expansion["tokens"],
+                "has_negation": expansion["has_negation"],
+                "was_modified": expansion["was_modified"],
+                "modifications": expansion["modifications"],
+                "version": "1.0.0",
             },
-            "embedding": embedding,
+            "query_expansion": {
+                "version": expansion["expansion_version"],
+                "variant_count": len(embedded_variants),
+            },
+            "query_variants": embedded_variants,
+            # Retained for backwards compatibility with existing callers.
+            "embedding": primary_embedding,
         }
     except ValueError as error:
         raise HTTPException(
@@ -108,7 +125,7 @@ def embed_knowledge_query(payload: QueryEmbeddingRequest):
             detail=str(error),
         ) from error
     except Exception as error:
-        logger.exception("Query embedding generation failed.")
+        logger.exception("Query expansion and embedding generation failed.")
         raise HTTPException(
             status_code=502,
             detail="Query embedding generation failed.",
