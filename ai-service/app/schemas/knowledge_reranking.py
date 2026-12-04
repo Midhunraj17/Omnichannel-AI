@@ -64,6 +64,7 @@ class RerankDocument(BaseModel):
     @field_validator("content")
     @classmethod
     def validate_content(cls, value):
+
         value = value.strip()
 
         if not value:
@@ -107,9 +108,16 @@ class KnowledgeRerankingRequest(BaseModel):
         le=8000,
     )
 
+    max_context_tokens: int = Field(
+        default=2000,
+        ge=64,
+        le=4000,
+    )
+
     @field_validator("query")
     @classmethod
     def validate_query(cls, value):
+
         value = value.strip()
 
         if not value:
@@ -138,6 +146,8 @@ class KnowledgeRerankingResponse(BaseModel):
 
     context_character_count: int
 
+    context_token_count: int = 0
+
     context_document_count: int
 
     sources: list[dict[str, Any]]
@@ -145,5 +155,9 @@ class KnowledgeRerankingResponse(BaseModel):
     context_truncated: bool
 
     confidence: dict[str, Any] = Field(
+        default_factory=dict,
+    )
+
+    context_selection: dict[str, Any] = Field(
         default_factory=dict,
     )

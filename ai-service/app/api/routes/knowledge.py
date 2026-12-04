@@ -32,7 +32,9 @@ from app.services.reranking_service import (
     summarize_retrieval_confidence,
 )
 
-from app.services.context_builder import build_rag_context
+from app.services.context_builder import (
+    build_rag_context,
+)
 
 
 logger = logging.getLogger(__name__)
@@ -252,6 +254,7 @@ def rerank_knowledge_context(
             documents=reranked_documents,
             max_characters=payload.max_context_characters,
             max_documents=payload.top_n,
+            max_tokens=payload.max_context_tokens,
         )
 
         return KnowledgeRerankingResponse(
@@ -263,10 +266,12 @@ def rerank_knowledge_context(
             results=reranked_documents,
             context=context_result["context"],
             context_character_count=context_result["character_count"],
+            context_token_count=context_result["token_count"],
             context_document_count=context_result["document_count"],
             sources=context_result["sources"],
             context_truncated=context_result["truncated"],
             confidence=confidence,
+            context_selection=context_result["selection_summary"],
         )
 
     except RerankingValidationError as error:
@@ -288,6 +293,13 @@ def rerank_knowledge_context(
         raise HTTPException(
             status_code=500,
             detail="Unable to process document reranking.",
+        ) from error
+
+    except ValueError as error:
+
+        raise HTTPException(
+            status_code=422,
+            detail=str(error),
         ) from error
 
     except Exception as error:
