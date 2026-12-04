@@ -1,7 +1,9 @@
 from fastapi import FastAPI, Depends
 
 from app.core.config import settings
+
 from app.core.security import verify_internal_api_key
+
 from app.api.routes import (
     health,
     chat,
@@ -12,24 +14,39 @@ from app.api.routes import (
     response_generation,
     escalation,
     knowledge,
+    observability,
 )
 
-IS_PRODUCTION = settings.ENVIRONMENT.lower() == "production"
+
+IS_PRODUCTION = (
+    settings.ENVIRONMENT.lower() == "production"
+)
+
 
 app = FastAPI(
     title=settings.APP_NAME,
     version=settings.APP_VERSION,
-    description="AI Processing Service for Omnichannel Customer Support",
+    description=(
+        "AI Processing Service for "
+        "Omnichannel Customer Support"
+    ),
     docs_url=None if IS_PRODUCTION else "/docs",
     redoc_url=None if IS_PRODUCTION else "/redoc",
     openapi_url=None if IS_PRODUCTION else "/openapi.json",
 )
 
-# Public health endpoint.
-app.include_router(health.router, prefix="/api/v1", tags=["Health"])
 
-# Every internal route, including knowledge ingestion, requires the shared
-# backend-to-AI-service bearer API key.
+# Public health endpoint.
+
+app.include_router(
+    health.router,
+    prefix="/api/v1",
+    tags=["Health"],
+)
+
+
+# All internal routes require the shared API key.
+
 protected_routes = [
     (chat.router, "Chat"),
     (intent.router, "Intent Classification"),
@@ -39,19 +56,25 @@ protected_routes = [
     (response_generation.router, "Response Generation"),
     (escalation.router, "Ticket Escalation"),
     (knowledge.router, "Knowledge Ingestion"),
+    (observability.router, "Observability"),
 ]
 
+
 for route, tag in protected_routes:
+
     app.include_router(
         route,
         prefix="/api/v1",
         tags=[tag],
-        dependencies=[Depends(verify_internal_api_key)],
+        dependencies=[
+            Depends(verify_internal_api_key)
+        ],
     )
 
 
 @app.get("/")
 async def root():
+
     return {
         "success": True,
         "message": "Welcome to Omnichannel AI Service",
