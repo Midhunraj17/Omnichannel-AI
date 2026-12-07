@@ -21,6 +21,10 @@ import {
 } from '../controllers/ticket-lifecycle.controller.js';
 
 import {
+    ticketConversationController
+} from '../controllers/ticket-conversation.controller.js';
+
+import {
     authenticateUser
 } from '../middleware/auth.middleware.js';
 
@@ -44,15 +48,15 @@ export const createTicketRouter = ({
 
     ticketPipelineControllerFn = ticketPipelineController,
 
-    ticketLifecycleControllerFn = ticketLifecycleController
+    ticketLifecycleControllerFn = ticketLifecycleController,
+
+    ticketConversationControllerFn = ticketConversationController
 
 } = {}) => {
 
     const router = express.Router();
 
-    // =================================================
     // COMMON AUTHORIZATION
-    // =================================================
 
     router.use(
         authenticateUserMiddleware,
@@ -64,54 +68,56 @@ export const createTicketRouter = ({
         )
     );
 
-    // =================================================
     // TICKET LISTING
-    // =================================================
 
     router.get(
         '/',
         ticketLifecycleControllerFn.list
     );
 
-    // =================================================
     // AI TICKET PIPELINE
-    // =================================================
 
     router.post(
         '/pipeline/from-conversation',
         ticketPipelineControllerFn
     );
 
-    // =================================================
+    // TICKETS LINKED TO A CONVERSATION
+
+    router.get(
+        '/conversation/:conversationId',
+        ticketConversationControllerFn.ticketsByConversation
+    );
+
     // TICKET INTAKE
-    // =================================================
 
     router.post(
         '/from-conversation',
         ticketIntakeControllerFn
     );
 
-    // =================================================
+    // CONVERSATION LINKED TO A TICKET
+
+    router.get(
+        '/:ticketId/conversation',
+        ticketConversationControllerFn.conversationByTicket
+    );
+
     // TICKET DETAILS
-    // =================================================
 
     router.get(
         '/:ticketId',
         ticketLifecycleControllerFn.details
     );
 
-    // =================================================
     // TICKET STATUS
-    // =================================================
 
     router.patch(
         '/:ticketId/status',
         ticketLifecycleControllerFn.updateStatus
     );
 
-    // =================================================
     // TICKET COMMENTS
-    // =================================================
 
     router.get(
         '/:ticketId/comments',
@@ -123,9 +129,7 @@ export const createTicketRouter = ({
         ticketLifecycleControllerFn.addComment
     );
 
-    // =================================================
     // AUTOMATIC ASSIGNMENT
-    // =================================================
 
     router.post(
         '/:ticketId/auto-assign',
@@ -135,9 +139,7 @@ export const createTicketRouter = ({
         ticketRoutingControllerFn
     );
 
-    // =================================================
     // ESCALATION
-    // =================================================
 
     router.post(
         '/:ticketId/escalation/evaluate',
@@ -149,6 +151,5 @@ export const createTicketRouter = ({
 
     return router;
 };
-
 
 export default createTicketRouter();
