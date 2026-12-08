@@ -5,7 +5,12 @@ import {
   LogOut, Menu, MessageSquare, RefreshCw, Search, Send, ShieldCheck,
   Ticket, Users, X, Zap
 } from 'lucide-react';
-import { api, ApiError } from './lib/api';
+import {
+  api,
+  setActiveOrganization
+} from './lib/api';
+
+import OrganizationSwitcher from './components/OrganizationSwitcher';
 import { supabase, supabaseConfigured } from './lib/supabase';
 import { dateShort, dateTime, initials, n, slaState, titleCase } from './lib/format';
 
@@ -15,6 +20,11 @@ const PRIORITIES = ['urgent', 'high', 'medium', 'low'];
 function App() {
   const [session, setSession] = useState(null);
   const [context, setContext] = useState(null);
+  const [organizations, setOrganizations] = useState([]);
+const [activeOrganizationId, setActiveOrganizationId] = useState(
+  localStorage.getItem('agent_active_organization') || ''
+);
+const [switchingOrganization, setSwitchingOrganization] = useState(false);
   const [booting, setBooting] = useState(true);
   const [loginEmail, setLoginEmail] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
@@ -30,11 +40,86 @@ function App() {
   const role = context?.organization?.role || 'support_agent';
   const isManager = ['owner', 'admin'].includes(role);
 
-  const loadContext = useCallback(async (activeSession) => {
-    if (!activeSession?.access_token) return;
-    const result = await api.context(activeSession.access_token);
-    setContext(result);
-  }, []);
+  const switchOrganization = async (organizationId) => {
+  if (!organizationId || organizationId === activeOrganizationId) {
+    return;
+  }
+
+  setSwitchingOrganization(true);
+  setError('');
+
+  try {
+    // Verify the requested organization through the backend.
+    await loadContext(session, organizationId);
+
+    // Clear organization-specific UI state.
+    setSelectedTicket(null);
+    setView('overview');
+    setNoticeCount(0);
+
+  } catch (error) {
+    setError(error.message || 'Unable to switch organization.');
+  } finally {
+    setSwitchingOrganization(false);
+  }
+};
+
+  const loadContext = useCallback(async (
+  activeSession,
+  requestedOrganizationId = null
+) => {
+  if (!activeSession?.access_token) return;
+
+  const token = activeSession.access_token;
+
+  // Discover organizations first.
+  const membershipResult = await api.organizations(token);
+
+  const availableOrganizations =
+    membershipResult.organizations || [];
+
+  setOrganizations(availableOrganizations);
+
+  if (!availableOrganizations.length) {
+    setContext(null);
+    setActiveOrganizationId('');
+    localStorage.removeItem('agent_active_organization');
+
+    throw new Error(
+      'Your account does not belong to an active organization.'
+    );
+  }
+
+  // Prefer explicitly requested organization.
+  // Otherwise restore the previous selection if membership still exists.
+  // Finally, fall back to the first available organization.
+  const savedOrganizationId =
+    requestedOrganizationId ||
+    localStorage.getItem('agent_active_organization');
+
+  const selectedOrganization =
+    availableOrganizations.find(
+      organization =>
+        organization.organization_id === savedOrganizationId
+    ) || availableOrganizations[0];
+
+  const organizationId = selectedOrganization.organization_id;
+
+  setActiveOrganization(organizationId);
+  setActiveOrganizationId(organizationId);
+
+  localStorage.setItem(
+    'agent_active_organization',
+    organizationId
+  );
+
+  // Backend independently verifies this membership.
+  const result = await api.context(token, organizationId);
+
+  setContext(result);
+
+  return result;
+}, []);
 
   useEffect(() => {
     if (!supabaseConfigured) { setBooting(false); return; }
@@ -114,6 +199,12 @@ function App() {
       <header className="topbar">
         <div className="topbar-left"><button className="icon-btn menu-btn" onClick={() => setSidebarOpen(true)}><Menu/></button><div className="breadcrumb">Workspace <span>/</span> <b>{view === 'ticket' ? 'Ticket details' : titleCase(view)}</b></div></div>
         <div className="topbar-actions"><div className="live-pill"><i/> Systems connected</div><button className="icon-btn" onClick={refresh} title="Refresh"><RefreshCw size={17} className={refreshing ? 'spin' : ''}/></button><button className="icon-btn notification-top" onClick={() => go('notifications')} title="Notifications"><Bell size={18}/>{noticeCount > 0 && <i/>}</button><div className="top-avatar">{initials(context.user?.email || 'A')}</div></div>
+        <OrganizationSwitcher
+  organizations={organizations}
+  activeOrganizationId={activeOrganizationId}
+  onChange={switchOrganization}
+  disabled={switchingOrganization}
+/>
       </header>
       {error && <div className="global-error"><AlertCircle size={16}/>{error}<button onClick={() => setError('')}><X size={15}/></button></div>}
       <div className="page-wrap">
