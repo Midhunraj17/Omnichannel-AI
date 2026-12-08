@@ -53,6 +53,10 @@ import {
 } from '../controllers/knowledge-gap-detection.controller.js';
 
 import {
+    feedbackLearningController
+} from '../controllers/feedback-learning.controller.js';
+
+import {
     authenticateUser
 } from '../middleware/auth.middleware.js';
 
@@ -94,7 +98,10 @@ export const createTicketRouter = ({
         ticketResolutionSuggestionController,
 
     knowledgeGapDetectionControllerFn =
-        knowledgeGapDetectionController
+        knowledgeGapDetectionController,
+
+    feedbackLearningControllerFn =
+        feedbackLearningController
 
 } = {}) => {
 
@@ -191,6 +198,31 @@ export const createTicketRouter = ({
     router.post(
         '/from-conversation',
         ticketIntakeControllerFn
+    );
+
+
+    // ========================================================
+    // PHASE 9.5: FEEDBACK-BASED LEARNING ENGINE
+    // ========================================================
+
+    router.post(
+
+        '/learning/rebuild',
+
+        requireRoles('owner', 'admin'),
+
+        feedbackLearningControllerFn.rebuild
+
+    );
+
+    router.get(
+
+        '/learning/metrics',
+
+        requireRoles('owner', 'admin'),
+
+        feedbackLearningControllerFn.list
+
     );
 
 
