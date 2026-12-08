@@ -5,18 +5,20 @@ export const createAuthenticateUser = (authClient) => {
         try {
             const authHeader = req.headers.authorization;
 
-            if (!authHeader || !authHeader.startsWith('Bearer ')) {
+            if (!authHeader || !/^Bearer\s+/i.test(authHeader)) {
                 return res.status(401).json({
                     success: false,
+                    code: 'AUTH_TOKEN_MISSING',
                     message: 'Authentication token is required'
                 });
             }
 
-            const token = authHeader.substring(7).trim();
+            const token = authHeader.replace(/^Bearer\s+/i, '').trim();
 
             if (!token) {
                 return res.status(401).json({
                     success: false,
+                    code: 'AUTH_TOKEN_INVALID',
                     message: 'Invalid authentication token'
                 });
             }
@@ -25,9 +27,10 @@ export const createAuthenticateUser = (authClient) => {
 
             const { data, error } = await client.auth.getUser(token);
 
-            if (error || !data?.user) {
+            if (error || !data?.user?.id) {
                 return res.status(401).json({
                     success: false,
+                    code: 'AUTH_TOKEN_EXPIRED_OR_INVALID',
                     message: 'Invalid or expired authentication token'
                 });
             }
@@ -40,15 +43,19 @@ export const createAuthenticateUser = (authClient) => {
             return next();
 
         } catch (error) {
-            console.error('Authentication service error:', error.message);
+            console.error(
+                'Authentication service error:',
+                error.message
+            );
 
             return res.status(503).json({
                 success: false,
+                code: 'AUTH_SERVICE_UNAVAILABLE',
                 message: 'Authentication service temporarily unavailable'
             });
         }
     };
 };
 
-export const authenticateUser =
-    createAuthenticateUser();
+
+export const authenticateUser = createAuthenticateUser();

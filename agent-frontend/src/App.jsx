@@ -11,7 +11,14 @@ import {
 } from './lib/api';
 
 import OrganizationSwitcher from './components/OrganizationSwitcher';
-import { supabase, supabaseConfigured } from './lib/supabase';
+import { supabaseConfigured } from './lib/supabase';
+
+import {
+  getCurrentSession,
+  signInWithEmail,
+  signOutUser,
+  subscribeToAuthChanges
+} from './lib/auth';
 import { dateShort, dateTime, initials, n, slaState, titleCase } from './lib/format';
 
 const STATUSES = ['open', 'in_progress', 'pending', 'resolved', 'closed'];
@@ -21,10 +28,10 @@ function App() {
   const [session, setSession] = useState(null);
   const [context, setContext] = useState(null);
   const [organizations, setOrganizations] = useState([]);
-const [activeOrganizationId, setActiveOrganizationId] = useState(
-  localStorage.getItem('agent_active_organization') || ''
-);
-const [switchingOrganization, setSwitchingOrganization] = useState(false);
+  const [activeOrganizationId, setActiveOrganizationId] = useState(
+    localStorage.getItem('agent_active_organization') || ''
+  );
+  const [switchingOrganization, setSwitchingOrganization] = useState(false);
   const [booting, setBooting] = useState(true);
   const [loginEmail, setLoginEmail] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
@@ -122,22 +129,58 @@ const [switchingOrganization, setSwitchingOrganization] = useState(false);
 }, []);
 
   useEffect(() => {
-    if (!supabaseConfigured) { setBooting(false); return; }
-    let alive = true;
-    supabase.auth.getSession().then(async ({ data }) => {
-      if (!alive) return;
-      setSession(data.session);
-      if (data.session) {
-        try { await loadContext(data.session); }
-        catch (e) { setError(e.message); }
-      }
+    if (!supabaseConfigured) {
       setBooting(false);
+      return undefined;
+    }
+
+    let alive = true;
+
+    // Auth events update the session only. Context loading is handled by the
+    // restoration/sign-in flows below, preventing duplicate API requests.
+    const unsubscribe = subscribeToAuthChanges((event, nextSession) => {
+      if (!alive) return;
+
+      setSession(nextSession || null);
+
+      if (event === 'SIGNED_OUT' || !nextSession) {
+        setContext(null);
+        setOrganizations([]);
+        setSelectedTicket(null);
+        setNoticeCount(0);
+        setActiveOrganization(null);
+        setActiveOrganizationId('');
+        localStorage.removeItem('agent_active_organization');
+        setView('overview');
+      }
     });
-    const { data: listener } = supabase.auth.onAuthStateChange((_event, nextSession) => {
-      setSession(nextSession);
-      if (!nextSession) setContext(null);
-    });
-    return () => { alive = false; listener.subscription.unsubscribe(); };
+
+    const restoreSession = async () => {
+      try {
+        const restoredSession = await getCurrentSession();
+        if (!alive) return;
+
+        setSession(restoredSession || null);
+
+        if (restoredSession?.access_token) {
+          await loadContext(restoredSession);
+        }
+      } catch (restoreError) {
+        if (alive) {
+          setError(restoreError.message || 'Unable to restore your session.');
+          setContext(null);
+        }
+      } finally {
+        if (alive) setBooting(false);
+      }
+    };
+
+    restoreSession();
+
+    return () => {
+      alive = false;
+      unsubscribe?.();
+    };
   }, [loadContext]);
 
   useEffect(() => {
@@ -149,16 +192,44 @@ const [switchingOrganization, setSwitchingOrganization] = useState(false);
     event.preventDefault();
     setError('');
     setLoginBusy(true);
+
     try {
-      const { data, error: authError } = await supabase.auth.signInWithPassword({ email: loginEmail, password: loginPassword });
-      if (authError) throw authError;
-      setSession(data.session);
-      await loadContext(data.session);
-    } catch (e) { setError(e.message || 'Unable to sign in.'); }
-    finally { setLoginBusy(false); }
+      const result = await signInWithEmail(loginEmail, loginPassword);
+      const signedInSession = result?.session || result?.data?.session || null;
+
+      if (!signedInSession?.access_token) {
+        throw new Error('Authentication succeeded, but no active session was returned.');
+      }
+
+      setSession(signedInSession);
+      await loadContext(signedInSession);
+      setLoginPassword('');
+    } catch (signInError) {
+      setError(signInError.message || 'Unable to sign in.');
+    } finally {
+      setLoginBusy(false);
+    }
   };
 
-  const signOut = async () => { await supabase?.auth.signOut(); setSession(null); setContext(null); setSelectedTicket(null); };
+  const signOut = async () => {
+    setError('');
+
+    try {
+      await signOutUser();
+    } catch (signOutError) {
+      setError(signOutError.message || 'Unable to sign out.');
+    } finally {
+      setSession(null);
+      setContext(null);
+      setOrganizations([]);
+      setSelectedTicket(null);
+      setNoticeCount(0);
+      setActiveOrganization(null);
+      setActiveOrganizationId('');
+      setView('overview');
+      localStorage.removeItem('agent_active_organization');
+    }
+  };
 
   const refresh = async () => {
     if (!token) return;
@@ -219,7 +290,7 @@ const [switchingOrganization, setSwitchingOrganization] = useState(false);
 }
 
 function SetupScreen() {
-  return <div className="center-screen"><div className="setup-card"><div className="brand-mark"><Zap/></div><h1>Configure your workspace</h1><p>Copy <code>.env.example</code> to <code>.env</code> and set your Supabase URL, anon key, organization UUID, and backend API URL. Restart Vite after editing.</p><div className="setup-list"><span>1. VITE_SUPABASE_URL</span><span>2. VITE_SUPABASE_ANON_KEY</span><span>3. VITE_ORGANIZATION_ID</span><span>4. VITE_API_BASE_URL</span></div></div></div>;
+  return <div className="center-screen"><div className="setup-card"><div className="brand-mark"><Zap/></div><h1>Configure your workspace</h1><p>Copy <code>.env.example</code> to <code>.env</code>, set your Supabase project URL, anon key, and backend API URL, then restart Vite. Your organizations are discovered automatically after sign-in.</p><div className="setup-list"><span>1. VITE_SUPABASE_URL</span><span>2. VITE_SUPABASE_ANON_KEY</span><span>3. VITE_API_BASE_URL</span></div></div></div>;
 }
 
 function LoginScreen({ email, password, setEmail, setPassword, onSubmit, busy, error }) {
