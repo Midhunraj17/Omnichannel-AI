@@ -49,6 +49,10 @@ import {
 } from '../controllers/ticket-resolution-suggestion.controller.js';
 
 import {
+    knowledgeGapDetectionController
+} from '../controllers/knowledge-gap-detection.controller.js';
+
+import {
     authenticateUser
 } from '../middleware/auth.middleware.js';
 
@@ -87,7 +91,10 @@ export const createTicketRouter = ({
     ticketClusteringControllerFn = ticketClusteringController,
 
     ticketResolutionSuggestionControllerFn =
-        ticketResolutionSuggestionController
+        ticketResolutionSuggestionController,
+
+    knowledgeGapDetectionControllerFn =
+        knowledgeGapDetectionController
 
 } = {}) => {
 
@@ -122,35 +129,23 @@ export const createTicketRouter = ({
     // ========================================================
 
     router.get(
-
         '/notifications',
-
         ticketNotificationControllerFn.list
-
     );
 
     router.get(
-
         '/notifications/unread-count',
-
         ticketNotificationControllerFn.unreadCount
-
     );
 
     router.patch(
-
         '/notifications/read-all',
-
         ticketNotificationControllerFn.markAllAsRead
-
     );
 
     router.patch(
-
         '/notifications/:notificationId/read',
-
         ticketNotificationControllerFn.markAsRead
-
     );
 
 
@@ -159,11 +154,8 @@ export const createTicketRouter = ({
     // ========================================================
 
     router.get(
-
         '/',
-
         ticketLifecycleControllerFn.list
-
     );
 
 
@@ -187,26 +179,42 @@ export const createTicketRouter = ({
     // ========================================================
 
     router.post(
-
         '/pipeline/from-conversation',
-
         ticketPipelineControllerFn
+    );
+
+    router.get(
+        '/conversation/:conversationId',
+        ticketConversationControllerFn.ticketsByConversation
+    );
+
+    router.post(
+        '/from-conversation',
+        ticketIntakeControllerFn
+    );
+
+
+    // ========================================================
+    // PHASE 9.4: KNOWLEDGE GAP DETECTION
+    // ========================================================
+
+    router.post(
+
+        '/knowledge-gaps/detect',
+
+        requireRoles('owner', 'admin'),
+
+        knowledgeGapDetectionControllerFn.detect
 
     );
 
     router.get(
 
-        '/conversation/:conversationId',
+        '/knowledge-gaps',
 
-        ticketConversationControllerFn.ticketsByConversation
+        requireRoles('owner', 'admin'),
 
-    );
-
-    router.post(
-
-        '/from-conversation',
-
-        ticketIntakeControllerFn
+        knowledgeGapDetectionControllerFn.list
 
     );
 
@@ -280,19 +288,13 @@ export const createTicketRouter = ({
     // ========================================================
 
     router.post(
-
         '/:ticketId/feedback',
-
         ticketFeedbackControllerFn.submit
-
     );
 
     router.get(
-
         '/:ticketId/feedback',
-
         ticketFeedbackControllerFn.list
-
     );
 
 
@@ -301,11 +303,8 @@ export const createTicketRouter = ({
     // ========================================================
 
     router.get(
-
         '/:ticketId/management-history',
-
         ticketManagementControllerFn.history
-
     );
 
     router.patch(
@@ -334,11 +333,8 @@ export const createTicketRouter = ({
     // ========================================================
 
     router.get(
-
         '/:ticketId/conversation',
-
         ticketConversationControllerFn.conversationByTicket
-
     );
 
 
@@ -347,35 +343,23 @@ export const createTicketRouter = ({
     // ========================================================
 
     router.get(
-
         '/:ticketId',
-
         ticketLifecycleControllerFn.details
-
     );
 
     router.patch(
-
         '/:ticketId/status',
-
         ticketLifecycleControllerFn.updateStatus
-
     );
 
     router.get(
-
         '/:ticketId/comments',
-
         ticketLifecycleControllerFn.comments
-
     );
 
     router.post(
-
         '/:ticketId/comments',
-
         ticketLifecycleControllerFn.addComment
-
     );
 
 
@@ -414,19 +398,13 @@ export const createTicketRouter = ({
     // ========================================================
 
     router.get(
-
         '/dashboard/queue',
-
         ticketDashboardControllerFn.queue
-
     );
 
     router.get(
-
         '/dashboard/workload',
-
         ticketDashboardControllerFn.workload
-
     );
 
     router.get(
