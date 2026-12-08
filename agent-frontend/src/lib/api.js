@@ -1,5 +1,12 @@
-const API_BASE = (import.meta.env.VITE_API_BASE_URL || '')
-    .replace(/\/$/, '');
+const IS_NODE = (
+    typeof process !== 'undefined' &&
+    Boolean(process.versions?.node)
+);
+
+const API_BASE = (
+    import.meta.env?.VITE_API_BASE_URL ||
+    (IS_NODE ? 'http://localhost:5000/api' : '')
+).replace(/\/$/, '');
 
 let activeOrganizationId = null;
 
@@ -12,16 +19,13 @@ export class ApiError extends Error {
     }
 }
 
-
 export function setActiveOrganization(organizationId) {
     activeOrganizationId = organizationId || null;
 }
 
-
 export function getActiveOrganization() {
     return activeOrganizationId;
 }
-
 
 export async function apiRequest(
     path,
@@ -48,7 +52,9 @@ export async function apiRequest(
 
     const url = new URL(
         `${API_BASE}${path}`,
-        window.location.origin
+        typeof window !== 'undefined'
+            ? window.location.origin
+            : 'http://localhost'
     );
 
     if (query) {
@@ -98,7 +104,6 @@ export async function apiRequest(
     return payload.data ?? payload;
 }
 
-
 export const api = {
     organizations: (token) =>
         apiRequest('/auth/organizations', {
@@ -113,10 +118,15 @@ export const api = {
         }),
 
     queue: (token, query = {}) =>
-        apiRequest('/tickets/dashboard/queue', { token, query }),
+        apiRequest('/tickets/dashboard/queue', {
+            token,
+            query
+        }),
 
     overview: (token) =>
-        apiRequest('/tickets/dashboard/overview', { token }),
+        apiRequest('/tickets/dashboard/overview', {
+            token
+        }),
 
     workload: (token, memberId) =>
         apiRequest('/tickets/dashboard/workload', {
@@ -127,10 +137,15 @@ export const api = {
         }),
 
     tickets: (token, query = {}) =>
-        apiRequest('/tickets', { token, query }),
+        apiRequest('/tickets', {
+            token,
+            query
+        }),
 
     ticket: (token, id) =>
-        apiRequest(`/tickets/${encodeURIComponent(id)}`, { token }),
+        apiRequest(`/tickets/${encodeURIComponent(id)}`, {
+            token
+        }),
 
     conversation: (token, id, limit = 100) =>
         apiRequest(

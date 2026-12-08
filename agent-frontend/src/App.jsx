@@ -614,58 +614,671 @@ function TicketTable({ tickets = [], onOpen, compact = false }) {
   return <div className="table-wrap"><table><thead><tr><th>Ticket</th><th>Customer</th><th>Priority</th><th>Status</th><th>{compact ? 'Updated' : 'Created'}</th><th>SLA</th><th/></tr></thead><tbody>{tickets.map(t=><tr key={t.id} onClick={()=>onOpen(t)} className="click-row"><td><div className="ticket-title">{t.title || 'Untitled ticket'}</div><small className="muted mono">#{String(t.id).slice(0,8)}</small></td><td>{t.customer_identifier || 'Unknown customer'}</td><td><span className={`priority ${t.priority||'medium'}`}><i/>{titleCase(t.priority||'medium')}</span></td><td><span className={`status-pill ${t.status||'open'}`}>{titleCase(t.status||'open')}</span></td><td>{dateShort(compact ? (t.updated_at || t.created_at) : t.created_at)}</td><td><span className={`sla ${slaState(t).replace(' ','-')}`}>{slaState(t)}</span></td><td><ChevronRight size={16} className="muted"/></td></tr>)}</tbody></table></div>;
 }
 
-function TicketPage({ token, ticket: initialTicket, role, onBack, onChanged }) {
+function TicketPage({
+  token,
+  ticket: initialTicket,
+  role,
+  onBack,
+  onChanged
+}) {
   const [ticket, setTicket] = useState(initialTicket);
+
   const [details, setDetails] = useState(null);
+
   const [conversation, setConversation] = useState(null);
+
   const [comments, setComments] = useState([]);
-  const [comment, setComment] = useState('');
-  const [status, setStatus] = useState(initialTicket.status || 'open');
+
+  const [statusHistory, setStatusHistory] = useState([]);
+
+  const [messages, setMessages] = useState([]);
+
+  const [status, setStatus] = useState(
+    initialTicket.status || 'open'
+  );
+
   const [busy, setBusy] = useState(true);
-  const [saving, setSaving] = useState(false);
+
+  const [conversationBusy, setConversationBusy] = useState(true);
+
   const [error, setError] = useState('');
-  const load = useCallback(async () => {
-    setBusy(true); setError('');
+
+  const [conversationError, setConversationError] = useState('');
+
+  const [comment, setComment] = useState('');
+
+  const [saving, setSaving] = useState(false);
+
+  // =================================================
+  // LOAD TICKET DETAILS
+  // =================================================
+
+  const loadDetails = useCallback(async () => {
+    setBusy(true);
+    setError('');
+
     try {
-      const [d,c,cm] = await Promise.all([
-        api.ticket(token, initialTicket.id),
-        api.conversation(token, initialTicket.id).catch(()=>null),
-        api.comments(token, initialTicket.id).catch(()=>[])
-      ]);
-      setDetails(d); setTicket(d.ticket || d); setStatus((d.ticket || d).status || initialTicket.status || 'open');
-      setConversation(c); setComments(Array.isArray(cm) ? cm : cm.comments || []);
-    } catch(e) { setError(e.message); }
-    finally { setBusy(false); }
-  }, [token,initialTicket.id]);
-  useEffect(()=>{load()},[load]);
+      const result = await api.ticket(
+        token,
+        initialTicket.id
+      );
+
+      const ticketData = result.ticket || result;
+
+      setDetails(result);
+
+      setTicket(ticketData);
+
+      setStatus(ticketData.status || 'open');
+
+      setComments(result.comments || []);
+
+      setStatusHistory(result.statusHistory || []);
+
+    } catch (e) {
+      setError(e.message);
+
+    } finally {
+      setBusy(false);
+    }
+  }, [token, initialTicket.id]);
+
+  // =================================================
+  // LOAD CONVERSATION
+  // =================================================
+
+  const loadConversation = useCallback(async () => {
+    setConversationBusy(true);
+
+    setConversationError('');
+
+    try {
+      const result = await api.conversation(
+        token,
+        initialTicket.id,
+        100
+      );
+
+      setConversation(result.conversation || null);
+
+      setMessages(result.messages || []);
+
+    } catch (e) {
+      setConversation(null);
+
+      setMessages([]);
+
+      setConversationError(e.message);
+
+    } finally {
+      setConversationBusy(false);
+    }
+  }, [token, initialTicket.id]);
+
+  // =================================================
+  // INITIAL LOAD
+  // =================================================
+
+  const load = useCallback(async () => {
+    await Promise.all([
+      loadDetails(),
+      loadConversation()
+    ]);
+  }, [
+    loadDetails,
+    loadConversation
+  ]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  // =================================================
+  // UPDATE TICKET STATUS
+  // =================================================
+
   const changeStatus = async () => {
-    setSaving(true); setError('');
-    try { await api.updateStatus(token,ticket.id,status,'Updated from agent workspace'); await load(); onChanged({...ticket,status}); }
-    catch(e){setError(e.message)} finally{setSaving(false)}
+    if (status === ticket.status) {
+      return;
+    }
+
+    setSaving(true);
+
+    setError('');
+
+    try {
+      await api.updateStatus(
+        token,
+        ticket.id,
+        status,
+        'Updated from agent workspace'
+      );
+
+      await loadDetails();
+
+      onChanged({
+        ...ticket,
+        status
+      });
+
+    } catch (e) {
+      setError(e.message);
+
+    } finally {
+      setSaving(false);
+    }
   };
+
+  // =================================================
+  // ADD INTERNAL COMMENT
+  // =================================================
+
   const sendComment = async (e) => {
-    e.preventDefault(); if(!comment.trim()) return;
-    setSaving(true); setError('');
-    try { await api.addComment(token,ticket.id,comment.trim()); setComment(''); await load(); }
-    catch(e){setError(e.message)} finally{setSaving(false)}
+    e.preventDefault();
+
+    const body = comment.trim();
+
+    if (!body) {
+      return;
+    }
+
+    setSaving(true);
+
+    setError('');
+
+    try {
+      await api.addComment(
+        token,
+        ticket.id,
+        body
+      );
+
+      setComment('');
+
+      await loadDetails();
+
+    } catch (e) {
+      setError(e.message);
+
+    } finally {
+      setSaving(false);
+    }
   };
-  const messages = conversation?.messages || [];
-  const customer = conversation?.conversation?.customer_identifier || ticket.customer_identifier || 'Unknown customer';
-  return <>
-    <div className="detail-top"><button className="back-btn" onClick={onBack}><ChevronLeft size={17}/> Back to inbox</button><span className="mono muted">TICKET / {String(ticket.id).slice(0,8)}</span></div>
-    <PageHeading eyebrow="TICKET WORKSPACE" title={ticket.title || 'Ticket details'} description={`Created ${dateTime(ticket.created_at)} · Customer ${customer}`} action={<span className={`status-pill ${ticket.status}`}>{titleCase(ticket.status)}</span>}/>
-    {error && <ErrorPanel message={error} retry={load}/>}
-    {busy ? <LoadingPanel/> : <div className="detail-grid">
-      <div className="detail-main">
-        <section className="panel"><div className="panel-head"><div><h3>Conversation timeline</h3><p>Customer and assistant messages linked to this ticket</p></div><MessageSquare size={18} className="muted"/></div><div className="timeline">{messages.length ? messages.map(m=><div className={`message-row ${m.sender_type}`} key={m.id}><div className="message-avatar">{initials(m.sender_type || 'C')}</div><div className="message-body"><div className="message-meta"><b>{titleCase(m.sender_type || 'message')}</b><span>{dateTime(m.created_at)}</span></div><p>{m.content}</p></div></div>) : <EmptyState text="No linked conversation messages are available for this ticket."/>}</div></section>
-        <section className="panel"><div className="panel-head"><div><h3>Internal notes & comments</h3><p>Record context for the support team</p></div></div><div className="comment-list">{comments.map(c=><div className="comment-item" key={c.id}><div className="comment-avatar">{initials(c.author_type || 'A')}</div><div><div className="message-meta"><b>{titleCase(c.author_type || 'agent')}</b><span>{dateTime(c.created_at)}</span></div><p>{c.body}</p></div></div>)}{!comments.length && <p className="muted empty-inline">No notes have been added yet.</p>}</div><form className="comment-form" onSubmit={sendComment}><textarea value={comment} onChange={e=>setComment(e.target.value)} placeholder="Add an internal note…" rows="3"/><button className="btn primary" disabled={saving || !comment.trim()}><Send size={15}/> Add note</button></form></section>
+
+  // =================================================
+  // DERIVED DATA
+  // =================================================
+
+  const customer =
+    conversation?.customer_identifier ||
+    ticket.customer_identifier ||
+    'Unknown customer';
+
+  const channel =
+    conversation?.channel_type ||
+    ticket.channel_type ||
+    'Unknown';
+
+  // =================================================
+  // RENDER
+  // =================================================
+
+  return (
+    <>
+      <div className="detail-top">
+
+        <button
+          className="back-btn"
+          onClick={onBack}
+        >
+          <ChevronLeft size={17} />
+          Back to inbox
+        </button>
+
+        <span className="mono muted">
+          TICKET / {String(ticket.id).slice(0, 8)}
+        </span>
+
       </div>
-      <aside className="detail-side">
-        <section className="panel"><div className="panel-head"><div><h3>Ticket controls</h3><p>Manage ticket lifecycle</p></div></div><label className="field-label">Status<select value={status} onChange={e=>setStatus(e.target.value)}>{STATUSES.map(s=><option key={s} value={s}>{titleCase(s)}</option>)}</select></label><button className="btn primary full" disabled={saving || status===ticket.status} onClick={changeStatus}>{saving?'Saving…':'Update status'}</button><div className="side-divider"/><InfoLine label="Priority" value={titleCase(ticket.priority||'medium')}/><InfoLine label="Created" value={dateTime(ticket.created_at)}/><InfoLine label="Last updated" value={dateTime(ticket.updated_at)}/><InfoLine label="SLA state" value={slaState(ticket)}/><InfoLine label="Channel" value={titleCase(conversation?.conversation?.channel_type || ticket.channel_type || '—')}/></section>
-        <section className="panel"><div className="panel-head"><div><h3>Customer context</h3><p>Linked conversation metadata</p></div></div><div className="customer-card"><div className="customer-avatar">{initials(customer)}</div><b>{customer}</b><small>Customer identifier</small></div><InfoLine label="Conversation" value={conversation?.conversation?.id ? String(conversation.conversation.id).slice(0,8) : 'Not linked'}/><InfoLine label="Conversation status" value={titleCase(conversation?.conversation?.status || '—')}/></section>
-      </aside>
-    </div>}
-  </>;
+
+      <PageHeading
+        eyebrow="TICKET WORKSPACE"
+        title={ticket.title || 'Ticket details'}
+        description={`Created ${dateTime(ticket.created_at)} · Customer ${customer}`}
+        action={
+          <span className={`status-pill ${ticket.status}`}>
+            {titleCase(ticket.status)}
+          </span>
+        }
+      />
+
+      {error && (
+        <ErrorPanel
+          message={error}
+          retry={loadDetails}
+        />
+      )}
+
+      {busy ? (
+        <LoadingPanel />
+      ) : (
+        <div className="detail-grid">
+
+          <div className="detail-main">
+
+            {/* ===================================== */}
+            {/* CUSTOMER CONVERSATION */}
+            {/* ===================================== */}
+
+            <section className="panel">
+
+              <div className="panel-head">
+
+                <div>
+                  <h3>Conversation timeline</h3>
+
+                  <p>
+                    Customer and assistant messages linked to this ticket
+                  </p>
+                </div>
+
+                <MessageSquare
+                  size={18}
+                  className="muted"
+                />
+
+              </div>
+
+              {conversationBusy ? (
+                <LoadingPanel />
+              ) : conversationError ? (
+                <ErrorPanel
+                  message={conversationError}
+                  retry={loadConversation}
+                />
+              ) : !conversation ? (
+                <EmptyState
+                  text="This ticket does not have a linked conversation."
+                />
+              ) : messages.length === 0 ? (
+                <EmptyState
+                  text="No messages are available in this conversation."
+                />
+              ) : (
+                <div className="timeline">
+
+                  {messages.map((message) => (
+
+                    <div
+                      className={`message-row ${message.sender_type || 'message'}`}
+                      key={message.id}
+                    >
+
+                      <div className="message-avatar">
+                        {initials(message.sender_type || 'C')}
+                      </div>
+
+                      <div className="message-body">
+
+                        <div className="message-meta">
+
+                          <b>
+                            {titleCase(
+                              message.sender_type || 'message'
+                            )}
+                          </b>
+
+                          <span>
+                            {dateTime(message.created_at)}
+                          </span>
+
+                        </div>
+
+                        <p>{message.content}</p>
+
+                      </div>
+
+                    </div>
+
+                  ))}
+
+                </div>
+              )}
+
+              {conversation && (
+                <div className="conversation-footer">
+
+                  <span className="muted">
+                    Showing {messages.length} messages
+                  </span>
+
+                  <button
+                    className="text-btn"
+                    onClick={loadConversation}
+                    disabled={conversationBusy}
+                  >
+                    <RefreshCw size={14} />
+                    Refresh conversation
+                  </button>
+
+                </div>
+              )}
+
+            </section>
+
+            {/* ===================================== */}
+            {/* INTERNAL NOTES */}
+            {/* ===================================== */}
+
+            <section className="panel">
+
+              <div className="panel-head">
+
+                <div>
+                  <h3>Internal notes & comments</h3>
+
+                  <p>
+                    Private notes for the support team
+                  </p>
+                </div>
+
+              </div>
+
+              <div className="comment-list">
+
+                {comments.map((item) => (
+
+                  <div
+                    className="comment-item"
+                    key={item.id}
+                  >
+
+                    <div className="comment-avatar">
+                      {initials(item.author_type || 'A')}
+                    </div>
+
+                    <div>
+
+                      <div className="message-meta">
+
+                        <b>
+                          {titleCase(
+                            item.author_type || 'agent'
+                          )}
+                        </b>
+
+                        <span>
+                          {dateTime(item.created_at)}
+                        </span>
+
+                      </div>
+
+                      <p>{item.body}</p>
+
+                    </div>
+
+                  </div>
+
+                ))}
+
+                {!comments.length && (
+                  <p className="muted empty-inline">
+                    No internal notes have been added yet.
+                  </p>
+                )}
+
+              </div>
+
+              <form
+                className="comment-form"
+                onSubmit={sendComment}
+              >
+
+                <textarea
+                  value={comment}
+                  onChange={(e) => setComment(e.target.value)}
+                  placeholder="Add an internal note…"
+                  rows="3"
+                  maxLength={10000}
+                />
+
+                <button
+                  className="btn primary"
+                  disabled={saving || !comment.trim()}
+                >
+                  <Send size={15} />
+
+                  {saving ? 'Saving…' : 'Add note'}
+                </button>
+
+              </form>
+
+            </section>
+
+            {/* ===================================== */}
+            {/* STATUS HISTORY */}
+            {/* ===================================== */}
+
+            <section className="panel">
+
+              <div className="panel-head">
+
+                <div>
+                  <h3>Status history</h3>
+
+                  <p>
+                    Recorded ticket lifecycle transitions
+                  </p>
+                </div>
+
+                <History
+                  size={18}
+                  className="muted"
+                />
+
+              </div>
+
+              {statusHistory.length === 0 ? (
+                <EmptyState
+                  text="No status history is available."
+                />
+              ) : (
+                <div className="history-list">
+
+                  {[...statusHistory].reverse().map((item) => (
+
+                    <div
+                      className="history-item"
+                      key={item.id}
+                    >
+
+                      <div className="history-marker" />
+
+                      <div className="history-content">
+
+                        <div className="message-meta">
+
+                          <b>
+                            {titleCase(item.previous_status || 'created')}
+                            {' → '}
+                            {titleCase(item.new_status)}
+                          </b>
+
+                          <span>
+                            {dateTime(item.created_at)}
+                          </span>
+
+                        </div>
+
+                        {item.note && (
+                          <p>{item.note}</p>
+                        )}
+
+                      </div>
+
+                    </div>
+
+                  ))}
+
+                </div>
+              )}
+
+            </section>
+
+          </div>
+
+          {/* ======================================= */}
+          {/* TICKET SIDEBAR */}
+          {/* ======================================= */}
+
+          <aside className="detail-side">
+
+            <section className="panel">
+
+              <div className="panel-head">
+
+                <div>
+                  <h3>Ticket controls</h3>
+
+                  <p>
+                    Ticket information and lifecycle
+                  </p>
+                </div>
+
+              </div>
+
+              <label className="field-label">
+
+                Status
+
+                <select
+                  value={status}
+                  onChange={(e) => setStatus(e.target.value)}
+                >
+
+                  {STATUSES.map((value) => (
+
+                    <option
+                      key={value}
+                      value={value}
+                    >
+                      {titleCase(value)}
+                    </option>
+
+                  ))}
+
+                </select>
+
+              </label>
+
+              <button
+                className="btn primary full"
+                disabled={
+                  saving ||
+                  status === ticket.status
+                }
+                onClick={changeStatus}
+              >
+                {saving ? 'Saving…' : 'Update status'}
+              </button>
+
+              <div className="side-divider" />
+
+              <InfoLine
+                label="Priority"
+                value={titleCase(ticket.priority || 'medium')}
+              />
+
+              <InfoLine
+                label="Created"
+                value={dateTime(ticket.created_at)}
+              />
+
+              <InfoLine
+                label="Last updated"
+                value={dateTime(ticket.updated_at)}
+              />
+
+              <InfoLine
+                label="SLA state"
+                value={slaState(ticket)}
+              />
+
+              <InfoLine
+                label="Channel"
+                value={titleCase(channel)}
+              />
+
+              <InfoLine
+                label="Assigned agent"
+                value={ticket.assigned_agent_id
+                  ? String(ticket.assigned_agent_id).slice(0, 8)
+                  : 'Unassigned'
+                }
+              />
+
+            </section>
+
+            {/* ===================================== */}
+            {/* CUSTOMER CONTEXT */}
+            {/* ===================================== */}
+
+            <section className="panel">
+
+              <div className="panel-head">
+
+                <div>
+                  <h3>Customer context</h3>
+
+                  <p>
+                    Linked conversation metadata
+                  </p>
+                </div>
+
+              </div>
+
+              <div className="customer-card">
+
+                <div className="customer-avatar">
+                  {initials(customer)}
+                </div>
+
+                <b>{customer}</b>
+
+                <small>
+                  Customer identifier
+                </small>
+
+              </div>
+
+              <InfoLine
+                label="Conversation"
+                value={
+                  conversation?.id
+                    ? String(conversation.id).slice(0, 8)
+                    : 'Not linked'
+                }
+              />
+
+              <InfoLine
+                label="Conversation status"
+                value={titleCase(conversation?.status || '—')}
+              />
+
+              <InfoLine
+                label="Messages loaded"
+                value={messages.length}
+              />
+
+            </section>
+
+          </aside>
+
+        </div>
+      )}
+
+    </>
+  );
 }
 
 function InfoLine({label,value}) { return <div className="info-line"><span>{label}</span><b>{value || '—'}</b></div>; }

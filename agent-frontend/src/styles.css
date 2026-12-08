@@ -66,3 +66,85 @@
         display: none;
     }
 }
+
+/* ================================================
+   PHASE 8.6 - TICKET DETAILS & CONVERSATION
+================================================ */
+
+.conversation-footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    padding: 14px 18px;
+    border-top: 1px solid var(--border);
+    font-size: 12px;
+}
+
+.conversation-footer .text-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.history-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    padding: 8px 18px 18px;
+}
+
+.history-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    position: relative;
+    padding: 12px 0;
+}
+
+.history-item:not(:last-child)::after {
+    content: "";
+    position: absolute;
+    left: 5px;
+    top: 24px;
+    bottom: -12px;
+    width: 1px;
+    background: var(--border);
+}
+
+.history-marker {
+    width: 11px;
+    height: 11px;
+    min-width: 11px;
+    border-radius: 50%;
+    background: var(--accent);
+    margin-top: 4px;
+    position: relative;
+    z-index: 1;
+}
+
+.history-content {
+    flex: 1;
+    min-width: 0;
+}
+
+.history-content p {
+    margin: 7px 0 0;
+    font-size: 13px;
+    line-height: 1.6;
+    color: var(--muted);
+}
+
+.history-content .message-meta {
+    flex-wrap: wrap;
+}
+
+.conversation-footer button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+.message-body p {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
