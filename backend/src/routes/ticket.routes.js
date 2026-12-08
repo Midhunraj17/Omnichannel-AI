@@ -57,6 +57,10 @@ import {
 } from '../controllers/feedback-learning.controller.js';
 
 import {
+    resolutionIntelligenceController
+} from '../controllers/resolution-intelligence.controller.js';
+
+import {
     authenticateUser
 } from '../middleware/auth.middleware.js';
 
@@ -101,7 +105,10 @@ export const createTicketRouter = ({
         knowledgeGapDetectionController,
 
     feedbackLearningControllerFn =
-        feedbackLearningController
+        feedbackLearningController,
+
+    resolutionIntelligenceControllerFn =
+        resolutionIntelligenceController
 
 } = {}) => {
 
@@ -198,6 +205,81 @@ export const createTicketRouter = ({
     router.post(
         '/from-conversation',
         ticketIntakeControllerFn
+    );
+
+
+    // ========================================================
+    // PHASE 9.6: RESOLUTION INTELLIGENCE ANALYTICS
+    // ========================================================
+
+    router.get(
+
+        '/intelligence',
+
+        requireRoles('owner', 'admin'),
+
+        resolutionIntelligenceControllerFn.overview
+
+    );
+
+    router.get(
+
+        '/intelligence/performance',
+
+        requireRoles('owner', 'admin'),
+
+        resolutionIntelligenceControllerFn.performance
+
+    );
+
+    router.get(
+
+        '/intelligence/feedback',
+
+        requireRoles('owner', 'admin'),
+
+        resolutionIntelligenceControllerFn.feedback
+
+    );
+
+    router.get(
+
+        '/intelligence/suggestions',
+
+        requireRoles('owner', 'admin'),
+
+        resolutionIntelligenceControllerFn.suggestions
+
+    );
+
+    router.get(
+
+        '/intelligence/clusters',
+
+        requireRoles('owner', 'admin'),
+
+        resolutionIntelligenceControllerFn.clusters
+
+    );
+
+    router.get(
+
+        '/intelligence/knowledge-gaps',
+
+        requireRoles('owner', 'admin'),
+
+        resolutionIntelligenceControllerFn.knowledgeGaps
+
+    );
+
+    router.get(
+
+        '/intelligence/trends',
+
+        requireRoles('owner', 'admin'),
+
+        resolutionIntelligenceControllerFn.trends
+
     );
 
 
