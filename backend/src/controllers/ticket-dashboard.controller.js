@@ -20,8 +20,11 @@ export const createTicketDashboardController = ({
         try {
             const result = await getAgentQueueFn({
                 ...getContext(req),
+
                 status: req.query.status,
                 priority: req.query.priority,
+                search: req.query.search,
+
                 page: req.query.page,
                 limit: req.query.limit
             });

@@ -375,35 +375,238 @@ function Overview({ token, role, onOpenTicket, onNavigate }) {
 
 function InboxPage({ token, role, onOpenTicket }) {
   const [tickets, setTickets] = useState([]);
-  const [pagination, setPagination] = useState({page:1,total:0,totalPages:1});
+
+  const [pagination, setPagination] = useState({
+    page: 1,
+    total: 0,
+    totalPages: 1
+  });
+
   const [status, setStatus] = useState('');
   const [priority, setPriority] = useState('');
+
   const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
+
   const [page, setPage] = useState(1);
+
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState('');
+
+  // ===================================================
+  // DEBOUNCED SEARCH
+  // ===================================================
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(search.trim());
+      setPage(1);
+    }, 350);
+
+    return () => clearTimeout(timer);
+  }, [search]);
+
+  // ===================================================
+  // SERVER-SIDE QUEUE RETRIEVAL
+  // ===================================================
+
   const load = useCallback(async () => {
-    setBusy(true); setError('');
+    setBusy(true);
+    setError('');
+
     try {
-      const result = await api.queue(token, { status, priority, page, limit: 20 });
-      setTickets(result.tickets || []); setPagination(result.pagination || {page,total:0,totalPages:1});
-    } catch(e) { setError(e.message); }
-    finally { setBusy(false); }
-  }, [token,status,priority,page]);
-  useEffect(() => { load(); }, [load]);
-  const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    if (!q) return tickets;
-    return tickets.filter(t => [t.title,t.customer_identifier,t.id,t.description].some(v => String(v||'').toLowerCase().includes(q)));
-  }, [tickets,search]);
-  return <>
-    <PageHeading eyebrow="CUSTOMER SUPPORT" title="Ticket inbox" description="Triage, prioritize, and resolve customer issues." action={<div className="count-chip"><Inbox size={15}/>{n(pagination.total)} tickets</div>}/>
-    <section className="panel inbox-panel"><div className="filters-row"><div className="search-box"><Search size={16}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search tickets, customer, or ID…"/></div><select value={status} onChange={e=>{setStatus(e.target.value);setPage(1)}}><option value="">All statuses</option>{STATUSES.map(s=><option key={s} value={s}>{titleCase(s)}</option>)}</select><select value={priority} onChange={e=>{setPriority(e.target.value);setPage(1)}}><option value="">All priorities</option>{PRIORITIES.map(p=><option key={p} value={p}>{titleCase(p)}</option>)}</select><button className="icon-btn bordered" onClick={load}><RefreshCw size={16}/></button></div>
-      {error && <ErrorPanel message={error} retry={load}/>}
-      {busy ? <LoadingPanel/> : <TicketTable tickets={filtered} onOpen={onOpenTicket}/>}
-      <div className="pagination"><span>Page {pagination.page || page} of {Math.max(1,pagination.totalPages||1)} · {n(pagination.total)} results</span><div><button className="icon-btn bordered" disabled={page<=1} onClick={()=>setPage(p=>p-1)}><ChevronLeft size={16}/></button><button className="icon-btn bordered" disabled={page >= (pagination.totalPages||1)} onClick={()=>setPage(p=>p+1)}><ChevronRight size={16}/></button></div></div>
-    </section>
-  </>;
+      const result = await api.queue(token, {
+        status,
+        priority,
+        search: debouncedSearch,
+        page,
+        limit: 20
+      });
+
+      setTickets(result.tickets || []);
+
+      setPagination(
+        result.pagination || {
+          page,
+          total: 0,
+          totalPages: 1
+        }
+      );
+
+    } catch (e) {
+      setError(e.message);
+      setTickets([]);
+
+    } finally {
+      setBusy(false);
+    }
+
+  }, [
+    token,
+    status,
+    priority,
+    debouncedSearch,
+    page
+  ]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  // ===================================================
+  // RENDER
+  // ===================================================
+
+  return (
+    <>
+      <PageHeading
+        eyebrow="CUSTOMER SUPPORT"
+        title="Ticket inbox"
+        description="Triage, prioritize, and resolve customer issues."
+        action={
+          <div className="count-chip">
+            <Inbox size={15} />
+            {n(pagination.total)} tickets
+          </div>
+        }
+      />
+
+      <section className="panel inbox-panel">
+
+        <div className="filters-row">
+
+          <div className="search-box">
+            <Search size={16} />
+
+            <input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search tickets, customer, or ID…"
+              aria-label="Search tickets"
+            />
+
+            {search && (
+              <button
+                type="button"
+                className="icon-btn"
+                aria-label="Clear search"
+                onClick={() => setSearch('')}
+              >
+                <X size={15} />
+              </button>
+            )}
+          </div>
+
+          <select
+            value={status}
+            onChange={(e) => {
+              setStatus(e.target.value);
+              setPage(1);
+            }}
+          >
+            <option value="">All statuses</option>
+
+            {STATUSES.map((s) => (
+              <option key={s} value={s}>
+                {titleCase(s)}
+              </option>
+            ))}
+          </select>
+
+          <select
+            value={priority}
+            onChange={(e) => {
+              setPriority(e.target.value);
+              setPage(1);
+            }}
+          >
+            <option value="">All priorities</option>
+
+            {PRIORITIES.map((p) => (
+              <option key={p} value={p}>
+                {titleCase(p)}
+              </option>
+            ))}
+          </select>
+
+          <button
+            className="icon-btn bordered"
+            onClick={load}
+            title="Refresh tickets"
+            disabled={busy}
+          >
+            <RefreshCw
+              size={16}
+              className={busy ? 'spin' : ''}
+            />
+          </button>
+
+        </div>
+
+        {debouncedSearch && (
+          <div className="search-summary">
+            Searching all accessible tickets for:
+            {' '}
+            <strong>{debouncedSearch}</strong>
+          </div>
+        )}
+
+        {error && (
+          <ErrorPanel
+            message={error}
+            retry={load}
+          />
+        )}
+
+        {busy ? (
+          <LoadingPanel />
+        ) : (
+          <TicketTable
+            tickets={tickets}
+            onOpen={onOpenTicket}
+          />
+        )}
+
+        <div className="pagination">
+
+          <span>
+            Page {pagination.page || page}
+            {' '}of{' '}
+            {Math.max(1, pagination.totalPages || 1)}
+            {' '}·{' '}
+            {n(pagination.total)} results
+          </span>
+
+          <div>
+
+            <button
+              className="icon-btn bordered"
+              disabled={busy || page <= 1}
+              onClick={() => setPage((p) => p - 1)}
+              aria-label="Previous page"
+            >
+              <ChevronLeft size={16} />
+            </button>
+
+            <button
+              className="icon-btn bordered"
+              disabled={
+                busy ||
+                page >= (pagination.totalPages || 1)
+              }
+              onClick={() => setPage((p) => p + 1)}
+              aria-label="Next page"
+            >
+              <ChevronRight size={16} />
+            </button>
+
+          </div>
+
+        </div>
+
+      </section>
+    </>
+  );
 }
 
 function TicketTable({ tickets = [], onOpen, compact = false }) {

@@ -92,7 +92,7 @@ const resolveAgent = async ({
 };
 
 // =====================================================
-// 1. AGENT TICKET QUEUE
+// 1. AGENT TICKET QUEUE WITH SERVER-SIDE SEARCH
 // =====================================================
 
 export const getAgentQueue = async ({
@@ -101,6 +101,7 @@ export const getAgentQueue = async ({
     role,
     status,
     priority,
+    search,
     page = 1,
     limit = 20
 }) => {
@@ -122,6 +123,15 @@ export const getAgentQueue = async ({
         !VALID_PRIORITIES.includes(priority)
     ) {
         throw createError('Invalid ticket priority.', 400);
+    }
+
+    const normalizedSearch = String(search ?? '').trim();
+
+    if (normalizedSearch.length > 120) {
+        throw createError(
+            'Search query cannot exceed 120 characters.',
+            400
+        );
     }
 
     const safePage = Math.max(
@@ -175,11 +185,51 @@ export const getAgentQueue = async ({
         `;
     }
 
+    // Search executes inside PostgreSQL.
+    // POSITION avoids treating user-provided % and _
+    // characters as SQL wildcard expressions.
+
+    if (normalizedSearch) {
+        values.push(normalizedSearch.toLowerCase());
+
+        const searchParameter = `$${values.length}`;
+
+        filters += `
+            AND (
+                POSITION(
+                    ${searchParameter}
+                    IN LOWER(COALESCE(t.title, ''))
+                ) > 0
+
+                OR POSITION(
+                    ${searchParameter}
+                    IN LOWER(COALESCE(t.description, ''))
+                ) > 0
+
+                OR POSITION(
+                    ${searchParameter}
+                    IN LOWER(COALESCE(c.customer_identifier, ''))
+                ) > 0
+
+                OR POSITION(
+                    ${searchParameter}
+                    IN LOWER(t.id::TEXT)
+                ) > 0
+            )
+        `;
+    }
+
+    // COUNT and ticket retrieval use exactly the same filters.
+
     const countResult = await pool.query(
         `
             SELECT COUNT(*)::INTEGER AS total
 
             FROM public.tickets t
+
+            LEFT JOIN public.conversations c
+                ON c.id = t.conversation_id
+               AND c.organization_id = t.organization_id
 
             ${filters};
         `,
@@ -240,6 +290,12 @@ export const getAgentQueue = async ({
             limit: safeLimit,
             total,
             totalPages: Math.ceil(total / safeLimit)
+        },
+
+        filters: {
+            status: status || null,
+            priority: priority || null,
+            search: normalizedSearch || null
         }
     };
 };
@@ -263,9 +319,7 @@ export const getAgentWorkload = async ({
     let agentMemberId = memberId;
 
     if (targetMemberId !== undefined) {
-        if (
-            !['owner', 'admin'].includes(role)
-        ) {
+        if (!['owner', 'admin'].includes(role)) {
             throw createError(
                 'Only owners and admins can inspect another agent.',
                 403
@@ -341,13 +395,8 @@ export const getAgentWorkload = async ({
 
     const metrics = result.rows[0];
 
-    const activeTickets = Number(
-        metrics.active_tickets
-    );
-
-    const capacity = Number(
-        agent.max_active_tickets
-    );
+    const activeTickets = Number(metrics.active_tickets);
+    const capacity = Number(agent.max_active_tickets);
 
     return {
         agent: {
@@ -436,10 +485,7 @@ export const getOrganizationDashboard = async ({
 
                     WHERE organization_id = $1;
                 `,
-                [
-                    organizationId,
-                    ACTIVE_STATUSES
-                ]
+                [organizationId, ACTIVE_STATUSES]
             ),
 
             pool.query(
@@ -489,20 +535,14 @@ export const getOrganizationDashboard = async ({
                         active_tickets DESC,
                         sa.id ASC;
                 `,
-                [
-                    organizationId,
-                    ACTIVE_STATUSES
-                ]
+                [organizationId, ACTIVE_STATUSES]
             )
         ]);
 
     return {
         tickets: ticketSummary.rows[0],
-
         agents: agentSummary.rows,
-
         agentCount: agentSummary.rowCount,
-
         generatedAt: new Date().toISOString()
     };
 };
