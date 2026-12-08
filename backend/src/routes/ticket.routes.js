@@ -45,6 +45,10 @@ import {
 } from '../controllers/ticket-clustering.controller.js';
 
 import {
+    ticketResolutionSuggestionController
+} from '../controllers/ticket-resolution-suggestion.controller.js';
+
+import {
     authenticateUser
 } from '../middleware/auth.middleware.js';
 
@@ -80,7 +84,10 @@ export const createTicketRouter = ({
 
     ticketFeedbackControllerFn = ticketFeedbackController,
 
-    ticketClusteringControllerFn = ticketClusteringController
+    ticketClusteringControllerFn = ticketClusteringController,
+
+    ticketResolutionSuggestionControllerFn =
+        ticketResolutionSuggestionController
 
 } = {}) => {
 
@@ -98,9 +105,13 @@ export const createTicketRouter = ({
         requireOrganizationMiddleware,
 
         requireRoles(
+
             'owner',
+
             'admin',
+
             'support_agent'
+
         )
 
     );
@@ -111,23 +122,35 @@ export const createTicketRouter = ({
     // ========================================================
 
     router.get(
+
         '/notifications',
+
         ticketNotificationControllerFn.list
+
     );
 
     router.get(
+
         '/notifications/unread-count',
+
         ticketNotificationControllerFn.unreadCount
+
     );
 
     router.patch(
+
         '/notifications/read-all',
+
         ticketNotificationControllerFn.markAllAsRead
+
     );
 
     router.patch(
+
         '/notifications/:notificationId/read',
+
         ticketNotificationControllerFn.markAsRead
+
     );
 
 
@@ -136,8 +159,11 @@ export const createTicketRouter = ({
     // ========================================================
 
     router.get(
+
         '/',
+
         ticketLifecycleControllerFn.list
+
     );
 
 
@@ -161,18 +187,27 @@ export const createTicketRouter = ({
     // ========================================================
 
     router.post(
+
         '/pipeline/from-conversation',
+
         ticketPipelineControllerFn
+
     );
 
     router.get(
+
         '/conversation/:conversationId',
+
         ticketConversationControllerFn.ticketsByConversation
+
     );
 
     router.post(
+
         '/from-conversation',
+
         ticketIntakeControllerFn
+
     );
 
 
@@ -212,6 +247,35 @@ export const createTicketRouter = ({
 
 
     // ========================================================
+    // PHASE 9.3: RESOLUTION SUGGESTIONS
+    // ========================================================
+
+    router.post(
+
+        '/:ticketId/resolution-suggestions/generate',
+
+        ticketResolutionSuggestionControllerFn.generate
+
+    );
+
+    router.get(
+
+        '/:ticketId/resolution-suggestions',
+
+        ticketResolutionSuggestionControllerFn.list
+
+    );
+
+    router.patch(
+
+        '/:ticketId/resolution-suggestions/:suggestionId/decision',
+
+        ticketResolutionSuggestionControllerFn.review
+
+    );
+
+
+    // ========================================================
     // PHASE 9.1: TICKET FEEDBACK
     // ========================================================
 
@@ -237,8 +301,11 @@ export const createTicketRouter = ({
     // ========================================================
 
     router.get(
+
         '/:ticketId/management-history',
+
         ticketManagementControllerFn.history
+
     );
 
     router.patch(
@@ -267,8 +334,11 @@ export const createTicketRouter = ({
     // ========================================================
 
     router.get(
+
         '/:ticketId/conversation',
+
         ticketConversationControllerFn.conversationByTicket
+
     );
 
 
@@ -277,23 +347,35 @@ export const createTicketRouter = ({
     // ========================================================
 
     router.get(
+
         '/:ticketId',
+
         ticketLifecycleControllerFn.details
+
     );
 
     router.patch(
+
         '/:ticketId/status',
+
         ticketLifecycleControllerFn.updateStatus
+
     );
 
     router.get(
+
         '/:ticketId/comments',
+
         ticketLifecycleControllerFn.comments
+
     );
 
     router.post(
+
         '/:ticketId/comments',
+
         ticketLifecycleControllerFn.addComment
+
     );
 
 
@@ -332,13 +414,19 @@ export const createTicketRouter = ({
     // ========================================================
 
     router.get(
+
         '/dashboard/queue',
+
         ticketDashboardControllerFn.queue
+
     );
 
     router.get(
+
         '/dashboard/workload',
+
         ticketDashboardControllerFn.workload
+
     );
 
     router.get(
