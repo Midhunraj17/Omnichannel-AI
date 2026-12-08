@@ -73,6 +73,10 @@ import {
     requireRoles
 } from '../middleware/organization.middleware.js';
 
+import {
+    automationWorkflowController
+} from '../controllers/automation-workflow.controller.js';
+
 
 export const createTicketRouter = ({
 
@@ -115,7 +119,10 @@ export const createTicketRouter = ({
         resolutionIntelligenceController,
 
     automationRulesControllerFn =
-        automationRulesController
+        automationRulesController,
+
+    automationWorkflowControllerFn =
+    automationWorkflowController
 
 } = {}) => {
 
@@ -294,6 +301,31 @@ export const createTicketRouter = ({
         automationRulesControllerFn.remove
 
     );
+
+    // ========================================================
+// PHASE 9.8: AUTOMATED WORKFLOW EXECUTION
+// ========================================================
+
+router.post(
+
+    '/automation-workflows/execute',
+
+    requireRoles('owner', 'admin'),
+
+    automationWorkflowControllerFn.execute
+
+);
+
+
+router.get(
+
+    '/automation-workflows/history',
+
+    requireRoles('owner', 'admin'),
+
+    automationWorkflowControllerFn.history
+
+);
 
 
     // ========================================================
