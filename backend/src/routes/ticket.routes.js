@@ -41,6 +41,10 @@ import {
 } from '../controllers/ticket-feedback.controller.js';
 
 import {
+    ticketClusteringController
+} from '../controllers/ticket-clustering.controller.js';
+
+import {
     authenticateUser
 } from '../middleware/auth.middleware.js';
 
@@ -74,7 +78,9 @@ export const createTicketRouter = ({
 
     ticketManagementControllerFn = ticketManagementController,
 
-    ticketFeedbackControllerFn = ticketFeedbackController
+    ticketFeedbackControllerFn = ticketFeedbackController,
+
+    ticketClusteringControllerFn = ticketClusteringController
 
 } = {}) => {
 
@@ -167,6 +173,41 @@ export const createTicketRouter = ({
     router.post(
         '/from-conversation',
         ticketIntakeControllerFn
+    );
+
+
+    // ========================================================
+    // PHASE 9.2: INTELLIGENT TICKET CLUSTERING
+    // ========================================================
+
+    router.post(
+
+        '/clusters/rebuild',
+
+        requireRoles('owner', 'admin'),
+
+        ticketClusteringControllerFn.rebuild
+
+    );
+
+    router.get(
+
+        '/clusters',
+
+        requireRoles('owner', 'admin'),
+
+        ticketClusteringControllerFn.list
+
+    );
+
+    router.get(
+
+        '/clusters/:clusterId/tickets',
+
+        requireRoles('owner', 'admin'),
+
+        ticketClusteringControllerFn.tickets
+
     );
 
 
