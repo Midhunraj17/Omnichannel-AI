@@ -61,6 +61,10 @@ import {
 } from '../controllers/resolution-intelligence.controller.js';
 
 import {
+    automationRulesController
+} from '../controllers/automation-rules.controller.js';
+
+import {
     authenticateUser
 } from '../middleware/auth.middleware.js';
 
@@ -108,7 +112,10 @@ export const createTicketRouter = ({
         feedbackLearningController,
 
     resolutionIntelligenceControllerFn =
-        resolutionIntelligenceController
+        resolutionIntelligenceController,
+
+    automationRulesControllerFn =
+        automationRulesController
 
 } = {}) => {
 
@@ -205,6 +212,87 @@ export const createTicketRouter = ({
     router.post(
         '/from-conversation',
         ticketIntakeControllerFn
+    );
+
+
+    // ========================================================
+    // PHASE 9.7: AUTOMATION RULES ENGINE
+    // ========================================================
+
+    router.post(
+
+        '/automation-rules',
+
+        requireRoles('owner', 'admin'),
+
+        automationRulesControllerFn.create
+
+    );
+
+
+    router.get(
+
+        '/automation-rules',
+
+        requireRoles('owner', 'admin'),
+
+        automationRulesControllerFn.list
+
+    );
+
+
+    router.post(
+
+        '/automation-rules/preview',
+
+        requireRoles('owner', 'admin'),
+
+        automationRulesControllerFn.preview
+
+    );
+
+
+    router.get(
+
+        '/automation-rules/:ruleId',
+
+        requireRoles('owner', 'admin'),
+
+        automationRulesControllerFn.get
+
+    );
+
+
+    router.patch(
+
+        '/automation-rules/:ruleId',
+
+        requireRoles('owner', 'admin'),
+
+        automationRulesControllerFn.update
+
+    );
+
+
+    router.patch(
+
+        '/automation-rules/:ruleId/enabled',
+
+        requireRoles('owner', 'admin'),
+
+        automationRulesControllerFn.setEnabled
+
+    );
+
+
+    router.delete(
+
+        '/automation-rules/:ruleId',
+
+        requireRoles('owner', 'admin'),
+
+        automationRulesControllerFn.remove
+
     );
 
 
