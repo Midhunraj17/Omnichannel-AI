@@ -33,6 +33,10 @@ import {
 } from '../controllers/ticket-notification.controller.js';
 
 import {
+    ticketManagementController
+} from '../controllers/ticket-management.controller.js';
+
+import {
     authenticateUser
 } from '../middleware/auth.middleware.js';
 
@@ -41,282 +45,170 @@ import {
     requireRoles
 } from '../middleware/organization.middleware.js';
 
-
-// =====================================================
-// ROUTER FACTORY
-// =====================================================
-
 export const createTicketRouter = ({
-
     authenticateUserMiddleware = authenticateUser,
-
     requireOrganizationMiddleware = requireOrganization,
 
     ticketRoutingControllerFn = ticketRoutingController,
-
     ticketIntakeControllerFn = ticketIntakeController,
-
     ticketEscalationControllerFn = ticketEscalationController,
-
     ticketPipelineControllerFn = ticketPipelineController,
-
     ticketLifecycleControllerFn = ticketLifecycleController,
-
     ticketConversationControllerFn = ticketConversationController,
-
     ticketDashboardControllerFn = ticketDashboardController,
-
-    ticketNotificationControllerFn =
-        ticketNotificationController
-
+    ticketNotificationControllerFn = ticketNotificationController,
+    ticketManagementControllerFn = ticketManagementController
 } = {}) => {
 
     const router = express.Router();
 
-
-    // =================================================
-    // COMMON AUTHORIZATION
-    // =================================================
-
     router.use(
-
         authenticateUserMiddleware,
-
         requireOrganizationMiddleware,
-
         requireRoles(
-
             'owner',
-
             'admin',
-
             'support_agent'
-
         )
-
     );
 
-
-    // =================================================
-    // NOTIFICATIONS
-    // Keep these before /:ticketId routes.
-    // =================================================
+    // Notifications
 
     router.get(
-
         '/notifications',
-
         ticketNotificationControllerFn.list
-
     );
 
-
     router.get(
-
         '/notifications/unread-count',
-
         ticketNotificationControllerFn.unreadCount
-
     );
 
-
     router.patch(
-
         '/notifications/read-all',
-
         ticketNotificationControllerFn.markAllAsRead
-
     );
 
-
     router.patch(
-
         '/notifications/:notificationId/read',
-
         ticketNotificationControllerFn.markAsRead
-
     );
 
-
-    // =================================================
-    // TICKET LISTING
-    // =================================================
+    // Ticket listing
 
     router.get(
-
         '/',
-
         ticketLifecycleControllerFn.list
-
     );
 
+    // Management: manager-only endpoints
 
-    // =================================================
-    // AI TICKET PIPELINE
-    // =================================================
+    router.get(
+        '/management/agents',
+        requireRoles('owner', 'admin'),
+        ticketManagementControllerFn.agents
+    );
+
+    // AI pipeline
 
     router.post(
-
         '/pipeline/from-conversation',
-
         ticketPipelineControllerFn
-
     );
-
-
-    // =================================================
-    // TICKETS LINKED TO A CONVERSATION
-    // =================================================
 
     router.get(
-
         '/conversation/:conversationId',
-
         ticketConversationControllerFn.ticketsByConversation
-
     );
-
-
-    // =================================================
-    // TICKET INTAKE
-    // =================================================
 
     router.post(
-
         '/from-conversation',
-
         ticketIntakeControllerFn
-
     );
 
-
-    // =================================================
-    // CONVERSATION LINKED TO A TICKET
-    // =================================================
+    // Ticket-specific management
 
     router.get(
-
-        '/:ticketId/conversation',
-
-        ticketConversationControllerFn.conversationByTicket
-
+        '/:ticketId/management-history',
+        ticketManagementControllerFn.history
     );
-
-
-    // =================================================
-    // TICKET DETAILS
-    // =================================================
-
-    router.get(
-
-        '/:ticketId',
-
-        ticketLifecycleControllerFn.details
-
-    );
-
-
-    // =================================================
-    // TICKET STATUS
-    // =================================================
 
     router.patch(
+        '/:ticketId/assignment',
+        requireRoles('owner', 'admin'),
+        ticketManagementControllerFn.assign
+    );
 
+    router.patch(
+        '/:ticketId/priority',
+        requireRoles('owner', 'admin'),
+        ticketManagementControllerFn.priority
+    );
+
+    // Conversation
+
+    router.get(
+        '/:ticketId/conversation',
+        ticketConversationControllerFn.conversationByTicket
+    );
+
+    // Ticket details
+
+    router.get(
+        '/:ticketId',
+        ticketLifecycleControllerFn.details
+    );
+
+    router.patch(
         '/:ticketId/status',
-
         ticketLifecycleControllerFn.updateStatus
-
     );
 
-
-    // =================================================
-    // TICKET COMMENTS
-    // =================================================
-
     router.get(
-
         '/:ticketId/comments',
-
         ticketLifecycleControllerFn.comments
-
     );
 
-
     router.post(
-
         '/:ticketId/comments',
-
         ticketLifecycleControllerFn.addComment
-
     );
 
-
-    // =================================================
-    // AUTOMATIC ASSIGNMENT
-    // =================================================
+    // Automatic assignment
 
     router.post(
-
         '/:ticketId/auto-assign',
-
         requireRoles('owner', 'admin'),
-
         ticketRoutingControllerFn
-
     );
 
-
-    // =================================================
-    // ESCALATION
-    // =================================================
+    // Escalation
 
     router.post(
-
         '/:ticketId/escalation/evaluate',
-
         requireRoles('owner', 'admin'),
-
         ticketEscalationControllerFn
-
     );
 
-
-    // =================================================
-    // AGENT AND ORGANIZATION DASHBOARD
-    // =================================================
+    // Dashboard
 
     router.get(
-
         '/dashboard/queue',
-
         ticketDashboardControllerFn.queue
-
     );
 
-
     router.get(
-
         '/dashboard/workload',
-
         ticketDashboardControllerFn.workload
-
     );
-
 
     router.get(
-
         '/dashboard/overview',
-
         requireRoles('owner', 'admin'),
-
         ticketDashboardControllerFn.overview
-
     );
-
 
     return router;
-
 };
-
 
 export default createTicketRouter();

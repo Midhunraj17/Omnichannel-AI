@@ -182,6 +182,51 @@ export const api = {
             }
         ),
 
+    // Phase 8.7: Assignment management
+
+    assignableAgents: (token) =>
+        apiRequest('/tickets/management/agents', {
+            token
+        }),
+
+    assignTicket: (token, ticketId, agentId, reason = null) =>
+        apiRequest(
+            `/tickets/${encodeURIComponent(ticketId)}/assignment`,
+            {
+                token,
+                method: 'PATCH',
+                body: {
+                    agentId: agentId || null,
+                    reason
+                }
+            }
+        ),
+
+    // Phase 8.7: Priority management
+
+    updatePriority: (token, ticketId, priority, reason = null) =>
+        apiRequest(
+            `/tickets/${encodeURIComponent(ticketId)}/priority`,
+            {
+                token,
+                method: 'PATCH',
+                body: {
+                    priority,
+                    reason
+                }
+            }
+        ),
+
+    // Phase 8.7: Assignment and priority audit
+
+    managementHistory: (token, ticketId) =>
+        apiRequest(
+            `/tickets/${encodeURIComponent(ticketId)}/management-history`,
+            {
+                token
+            }
+        ),
+
     notifications: (token, query = {}) =>
         apiRequest('/tickets/notifications', {
             token,
