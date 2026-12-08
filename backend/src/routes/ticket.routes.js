@@ -9,6 +9,10 @@ import {
 } from '../controllers/ticket-dashboard.controller.js';
 
 import {
+    automationGovernanceController
+} from '../controllers/automation-governance.controller.js';
+
+import {
     ticketIntakeController
 } from '../controllers/ticket-intake.controller.js';
 
@@ -122,7 +126,10 @@ export const createTicketRouter = ({
         automationRulesController,
 
     automationWorkflowControllerFn =
-    automationWorkflowController
+    automationWorkflowController,
+
+    automationGovernanceControllerFn =
+    automationGovernanceController,
 
 } = {}) => {
 
@@ -326,6 +333,28 @@ router.get(
     automationWorkflowControllerFn.history
 
 );
+
+    // ========================================================
+    // PHASE 9.9: AUTOMATION GOVERNANCE & SECURITY
+    // ========================================================
+
+    router.get(
+        '/automation-governance/policy',
+        requireRoles('owner', 'admin'),
+        automationGovernanceControllerFn.getPolicy
+    );
+
+    router.patch(
+        '/automation-governance/policy',
+        requireRoles('owner', 'admin'),
+        automationGovernanceControllerFn.updatePolicy
+    );
+
+    router.get(
+        '/automation-governance/audit',
+        requireRoles('owner', 'admin'),
+        automationGovernanceControllerFn.auditHistory
+    );
 
 
     // ========================================================
