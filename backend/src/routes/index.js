@@ -14,6 +14,8 @@ import knowledgeRetrievalRoutes from './knowledge-retrieval.routes.js';
 
 import organizationRoutes from './organization.routes.js';
 
+import subscriptionRoutes from './subscription.routes.js';
+
 
 const router = express.Router();
 
@@ -46,6 +48,8 @@ router.use('/knowledge-bases', knowledgeBaseRoutes);
 router.use('/knowledge-retrieval', knowledgeRetrievalRoutes);
 
 router.use('/organizations', organizationRoutes);
+
+router.use('/subscriptions', subscriptionRoutes);
 
 
 export default router;
