@@ -12,6 +12,8 @@ import knowledgeBaseRoutes from './knowledge-base.routes.js';
 
 import knowledgeRetrievalRoutes from './knowledge-retrieval.routes.js';
 
+import organizationRoutes from './organization.routes.js';
+
 
 const router = express.Router();
 
@@ -39,13 +41,11 @@ router.use('/conversations', conversationRoutes);
 
 router.use('/tickets', ticketRoutes);
 
-
-// Existing knowledge-base management routes.
 router.use('/knowledge-bases', knowledgeBaseRoutes);
 
-
-// New semantic retrieval route.
 router.use('/knowledge-retrieval', knowledgeRetrievalRoutes);
+
+router.use('/organizations', organizationRoutes);
 
 
 export default router;
